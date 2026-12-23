@@ -12,13 +12,8 @@
 package com.google.appinventor.components.runtime;
 
 import android.graphics.Bitmap;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.util.Base64;
 import android.util.Log;
-import android.view.View;
-import android.widget.ImageView;
 
 import com.google.appinventor.common.version.AppInventorFeatures;
 
@@ -45,20 +40,18 @@ import com.google.appinventor.components.runtime.util.AsynchUtil;
 import com.google.appinventor.components.runtime.util.Base58Util;
 import com.google.appinventor.components.runtime.util.ErrorMessages;
 import com.google.appinventor.components.runtime.util.FileUtil;
+import com.google.appinventor.components.runtime.util.GenerativeAiUtil;
 import com.google.appinventor.components.runtime.util.HttpUtil;
-import com.google.appinventor.components.runtime.util.MediaUtil;
 import com.google.appinventor.components.runtime.util.YailList;
 
 import com.google.protobuf.ByteString;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +59,6 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -96,11 +88,6 @@ public class ChatBot extends AndroidNonvisibleComponent {
 
   private static final String CHATBOT_SERVICE_URL = AppInventorFeatures.chatBotHost() + "chat/v1";
   private static final String CHATBOT_API_URL = AppInventorFeatures.chatBotHost() + "model_list/v1";
-  private static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
-  private static final String DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
-  private static final String DEFAULT_GEMINI_BASE_URL =
-      "https://generativelanguage.googleapis.com/v1beta";
-  private static final String DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1";
   private static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
   private static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-1";
   private static final String DEFAULT_OLLAMA_MODEL = "gemma3";
@@ -108,12 +95,11 @@ public class ChatBot extends AndroidNonvisibleComponent {
   private static final String DEFAULT_GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image";
   private static final String DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
   private static final int DEFAULT_ANTHROPIC_MAX_TOKENS = 4096;
-  private static final String ANTHROPIC_API_VERSION = "2023-06-01";
   private static final int MAX_IMAGE_DIMENSION = 1024;
   private static final String LOG_TAG = "ChatBot";
   private static final boolean DEBUG = false;
 
-  private String apiKey;        // User supplied API key
+  private String apiKey = "";   // User supplied API key
   private String model = "";    // Model to use, provider dependent
   private String provider = "chatgpt";      // The provider to use (default chatgpt)
   private String system = "";   // The "System" prompt for the conversation
@@ -194,6 +180,9 @@ public class ChatBot extends AndroidNonvisibleComponent {
     });
   }
 
+  /**
+   * Get the list of available models from the active proxy or direct provider.
+   */
   @SimpleFunction(description = "Get the list of available models.")
   public void GetModels() {
     AsynchUtil.runAsynchronously(new Runnable() {
@@ -208,6 +197,9 @@ public class ChatBot extends AndroidNonvisibleComponent {
     });
   }
 
+  /**
+   * Get the list of available providers.
+   */
   @SimpleFunction(description = "Get the list of available providers.")
   public void GetProviders() {
     AsynchUtil.runAsynchronously(new Runnable() {
@@ -269,37 +261,34 @@ public class ChatBot extends AndroidNonvisibleComponent {
       return;
     }
 
-    /* Convert Bitmap to an image ByteString suitable to send to the ChatBot proxy */
     ByteString imageString = null;
     if (image != null) {
-      ByteArrayOutputStream imageBuffer = new ByteArrayOutputStream();
-      image.compress(Bitmap.CompressFormat.PNG, 100, imageBuffer);
-      imageString = ByteString.copyFrom(imageBuffer.toByteArray());
+      imageString = ByteString.copyFrom(GenerativeAiUtil.bitmapToPngBytes(image));
     }
 
-    String iToken;
-    int responseCode = -1;   // A reasonable default
+    String rawToken;
+    int responseCode = -1;
     try {
       if (DEBUG) {
         Log.d(LOG_TAG, "performRequest: provider = " + provider);
       }
-      if (!token.equals("") && token.substring(0, 1).equals("%")) {
-        iToken = token.substring(1);
+      if (!token.isEmpty() && token.charAt(0) == '%') {
+        rawToken = token.substring(1);
       } else {
-        iToken = token;
+        rawToken = token;
       }
-      byte[] decodedToken = Base58Util.decode(iToken);
-      ChatBotToken.token token = ChatBotToken.token.parseFrom(decodedToken);
+      byte[] decodedToken = Base58Util.decode(rawToken);
+      ChatBotToken.token parsedToken = ChatBotToken.token.parseFrom(decodedToken);
       ChatBotToken.request.Builder builder = ChatBotToken.request.newBuilder()
-          .setToken(token)
+          .setToken(parsedToken)
           .setUuid(uuid)
           .setDoimage(doImage)
           .setProvider(provider)
           .setQuestion(question);
-      if (!system.equals("") && uuid.equals("")) {
+      if (!system.isEmpty() && uuid.isEmpty()) {
         builder = builder.setSystem(system);
       }
-      if (apiKey != null && !apiKey.equals("")) {
+      if (!apiKey.isEmpty()) {
         builder = builder.setApikey(apiKey);
       }
       if (!model.isEmpty()) {
@@ -336,7 +325,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
 
   private void performDirectRequest(String question, Bitmap image, boolean doImage,
       long requestEpoch) {
-    String normalizedProvider = normalizeProvider(provider);
+    String normalizedProvider = GenerativeAiUtil.normalizeProvider(provider);
     if (normalizedProvider.equals("gemini") || normalizedProvider.equals("google")) {
       performDirectGeminiRequest(question, image, doImage, requestEpoch);
     } else if (normalizedProvider.equals("anthropic") || normalizedProvider.equals("claude")) {
@@ -347,7 +336,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
       performDirectAnthropicRequest(question, image, requestEpoch);
     } else {
       if (doImage) {
-        performDirectOpenAiImageRequest(question);
+        performDirectOpenAiImageRequest(question, normalizedProvider);
       } else {
         performDirectOpenAiChatRequest(question, image, normalizedProvider, requestEpoch);
       }
@@ -357,41 +346,30 @@ public class ChatBot extends AndroidNonvisibleComponent {
   private void performDirectOpenAiChatRequest(final String question, Bitmap image,
       String normalizedProvider, final long requestEpoch) {
     try {
-      final String endpoint = resolveOpenAiEndpoint("chat/completions", normalizedProvider);
+      final String defaultBase = normalizedProvider.equals("ollama")
+          ? GenerativeAiUtil.DEFAULT_OLLAMA_BASE_URL
+          : GenerativeAiUtil.DEFAULT_OPENAI_BASE_URL;
+      final String endpoint = GenerativeAiUtil.resolveOpenAiEndpoint(
+          serviceURL, isDefaultServiceUrl(), "chat/completions", defaultBase);
       final String activeModel = !model.isEmpty() ? model
           : (normalizedProvider.equals("ollama") ? DEFAULT_OLLAMA_MODEL : DEFAULT_OPENAI_MODEL);
 
       JSONArray messages = new JSONArray();
-      if (system != null && !system.isEmpty()) {
-        JSONObject sysMsg = new JSONObject();
-        sysMsg.put("role", "system");
-        sysMsg.put("content", system);
-        messages.put(sysMsg);
+      if (!system.isEmpty()) {
+        messages.put(new JSONObject().put("role", "system").put("content", system));
       }
-
-      List<ConversationTurn> historySnapshot = getHistorySnapshot();
-      for (ConversationTurn turn : historySnapshot) {
-        JSONObject msg = new JSONObject();
-        msg.put("role", turn.role);
-        msg.put("content", turn.text);
-        messages.put(msg);
+      for (ConversationTurn turn : getHistorySnapshot()) {
+        messages.put(new JSONObject().put("role", turn.role).put("content", turn.text));
       }
 
       JSONObject userMsg = new JSONObject();
       userMsg.put("role", "user");
       if (image != null) {
         JSONArray parts = new JSONArray();
-        JSONObject textPart = new JSONObject();
-        textPart.put("type", "text");
-        textPart.put("text", question);
-        parts.put(textPart);
-
-        JSONObject imageUrl = new JSONObject();
-        imageUrl.put("url", "data:image/png;base64," + bitmapToBase64Png(image));
-        JSONObject imagePart = new JSONObject();
-        imagePart.put("type", "image_url");
-        imagePart.put("image_url", imageUrl);
-        parts.put(imagePart);
+        parts.put(new JSONObject().put("type", "text").put("text", question));
+        JSONObject imageUrl = new JSONObject().put(
+            "url", "data:image/png;base64," + GenerativeAiUtil.bitmapToBase64Png(image));
+        parts.put(new JSONObject().put("type", "image_url").put("image_url", imageUrl));
         userMsg.put("content", parts);
       } else {
         userMsg.put("content", question);
@@ -405,13 +383,14 @@ public class ChatBot extends AndroidNonvisibleComponent {
         payload.put("max_completion_tokens", maxTokens);
       }
 
-      Map<String, String> headers = buildOpenAiHeaders();
+      Map<String, String> headers = GenerativeAiUtil.buildOpenAiHeaders(
+          apiKey, "application/json");
       byte[] body = payload.toString().getBytes("UTF-8");
       HttpUtil.post(LOG_TAG, endpoint, body, headers, new HttpUtil.HttpCallback() {
         @Override
         public void onResponse(int responseCode, byte[] content, String error) {
           if (error != null) {
-            ErrorOccurred(responseCode, extractErrorMessage(error));
+            ErrorOccurred(responseCode, GenerativeAiUtil.extractErrorMessage(error));
             return;
           }
           try {
@@ -422,7 +401,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
               return;
             }
             JSONObject messageObj = choices.getJSONObject(0).getJSONObject("message");
-            String answer = extractOpenAiMessageText(messageObj);
+            String answer = GenerativeAiUtil.extractOpenAiMessageText(messageObj);
             appendHistoryTurnIfCurrent(requestEpoch, question, answer);
             GotResponse(answer);
           } catch (Exception e) {
@@ -437,10 +416,14 @@ public class ChatBot extends AndroidNonvisibleComponent {
     }
   }
 
-  private void performDirectOpenAiImageRequest(final String description) {
+  private void performDirectOpenAiImageRequest(final String description,
+      String normalizedProvider) {
     try {
-      String normalizedProvider = normalizeProvider(provider);
-      final String endpoint = resolveOpenAiEndpoint("images/generations", normalizedProvider);
+      final String defaultBase = normalizedProvider.equals("ollama")
+          ? GenerativeAiUtil.DEFAULT_OLLAMA_BASE_URL
+          : GenerativeAiUtil.DEFAULT_OPENAI_BASE_URL;
+      final String endpoint = GenerativeAiUtil.resolveOpenAiEndpoint(
+          serviceURL, isDefaultServiceUrl(), "images/generations", defaultBase);
       String activeModel = !model.isEmpty() ? model : DEFAULT_OPENAI_IMAGE_MODEL;
 
       JSONObject payload = new JSONObject();
@@ -452,46 +435,28 @@ public class ChatBot extends AndroidNonvisibleComponent {
         payload.put("response_format", "b64_json");
       }
 
-      Map<String, String> headers = buildOpenAiHeaders();
+      Map<String, String> headers = GenerativeAiUtil.buildOpenAiHeaders(
+          apiKey, "application/json");
       byte[] body = payload.toString().getBytes("UTF-8");
       HttpUtil.post(LOG_TAG, endpoint, body, headers, new HttpUtil.HttpCallback() {
         @Override
         public void onResponse(int responseCode, byte[] content, String error) {
-          if (error != null) {
-            ErrorOccurred(responseCode, extractErrorMessage(error));
-            return;
-          }
-          try {
-            JSONObject json = new JSONObject(new String(content, "UTF-8"));
-            JSONArray data = json.getJSONArray("data");
-            if (data.length() == 0) {
-              GotResponseWithImage("", "");
-              return;
-            }
-            JSONObject item = data.getJSONObject(0);
-            final String revisedPrompt = item.optString("revised_prompt", "");
-            if (item.has("b64_json") && !item.isNull("b64_json")) {
-              byte[] imageBytes = Base64.decode(item.getString("b64_json"), Base64.DEFAULT);
-              saveChatBotImageAndNotify(revisedPrompt, imageBytes);
-            } else if (item.has("url") && !item.isNull("url")) {
-              String imageUrl = item.getString("url");
-              HttpUtil.get(LOG_TAG, imageUrl, new HttpUtil.HttpCallback() {
+          GenerativeAiUtil.decodeOpenAiImageResponse(LOG_TAG, responseCode, content, error,
+              new GenerativeAiUtil.ImageDataCallback() {
                 @Override
-                public void onResponse(int imgCode, byte[] imgBytes, String imgError) {
-                  if (imgError != null) {
-                    ErrorOccurred(imgCode, imgError);
-                    return;
+                public void onImage(String revisedPrompt, byte[] imageBytes) {
+                  if (imageBytes != null && imageBytes.length > 0) {
+                    saveChatBotImageAndNotify(revisedPrompt, imageBytes);
+                  } else {
+                    GotResponseWithImage(revisedPrompt, "");
                   }
-                  saveChatBotImageAndNotify(revisedPrompt, imgBytes);
+                }
+
+                @Override
+                public void onError(int errCode, String errorMessage) {
+                  ErrorOccurred(errCode, errorMessage);
                 }
               });
-            } else {
-              GotResponseWithImage(revisedPrompt, "");
-            }
-          } catch (Exception e) {
-            Log.e(LOG_TAG, "Error parsing OpenAI image response", e);
-            ErrorOccurred(responseCode, "Error parsing image response from ChatBot");
-          }
         }
       });
     } catch (Exception e) {
@@ -505,43 +470,29 @@ public class ChatBot extends AndroidNonvisibleComponent {
     try {
       String activeModel = !model.isEmpty() ? model
           : (doImage ? DEFAULT_GEMINI_IMAGE_MODEL : DEFAULT_GEMINI_MODEL);
-      final String endpoint = resolveGeminiGenerateUrl(activeModel);
+      final String endpoint = GenerativeAiUtil.resolveGeminiGenerateUrl(
+          serviceURL, isDefaultServiceUrl(), activeModel);
 
       JSONArray contents = new JSONArray();
       if (!doImage) {
-        List<ConversationTurn> historySnapshot = getHistorySnapshot();
-        for (ConversationTurn turn : historySnapshot) {
-          JSONObject msg = new JSONObject();
-          msg.put("role", turn.role.equals("assistant") ? "model" : "user");
-          JSONArray parts = new JSONArray();
-          parts.put(new JSONObject().put("text", turn.text));
-          msg.put("parts", parts);
-          contents.put(msg);
+        for (ConversationTurn turn : getHistorySnapshot()) {
+          JSONArray turnParts = new JSONArray().put(new JSONObject().put("text", turn.text));
+          contents.put(new JSONObject()
+              .put("role", turn.role.equals("assistant") ? "model" : "user")
+              .put("parts", turnParts));
         }
       }
 
-      JSONArray currentParts = new JSONArray();
-      currentParts.put(new JSONObject().put("text", question));
+      JSONArray currentParts = new JSONArray().put(new JSONObject().put("text", question));
       if (image != null) {
-        JSONObject inlineData = new JSONObject();
-        inlineData.put("mimeType", "image/png");
-        inlineData.put("data", bitmapToBase64Png(image));
-        currentParts.put(new JSONObject().put("inlineData", inlineData));
+        currentParts.put(GenerativeAiUtil.buildGeminiInlineImagePart(image));
       }
-      JSONObject currentTurn = new JSONObject();
-      currentTurn.put("role", "user");
-      currentTurn.put("parts", currentParts);
-      contents.put(currentTurn);
+      contents.put(new JSONObject().put("role", "user").put("parts", currentParts));
 
-      JSONObject payload = new JSONObject();
-      payload.put("contents", contents);
-
-      if (system != null && !system.isEmpty() && !doImage) {
-        JSONObject sysInstruction = new JSONObject();
-        JSONArray sysParts = new JSONArray();
-        sysParts.put(new JSONObject().put("text", system));
-        sysInstruction.put("parts", sysParts);
-        payload.put("systemInstruction", sysInstruction);
+      JSONObject payload = new JSONObject().put("contents", contents);
+      if (!system.isEmpty() && !doImage) {
+        JSONArray sysParts = new JSONArray().put(new JSONObject().put("text", system));
+        payload.put("systemInstruction", new JSONObject().put("parts", sysParts));
       }
 
       JSONObject generationConfig = new JSONObject();
@@ -551,23 +502,21 @@ public class ChatBot extends AndroidNonvisibleComponent {
         hasGenConfig = true;
       }
       if (doImage) {
-        JSONArray modalities = new JSONArray();
-        modalities.put("TEXT");
-        modalities.put("IMAGE");
-        generationConfig.put("responseModalities", modalities);
+        generationConfig.put("responseModalities",
+            new JSONArray().put("TEXT").put("IMAGE"));
         hasGenConfig = true;
       }
       if (hasGenConfig) {
         payload.put("generationConfig", generationConfig);
       }
 
-      Map<String, String> headers = buildGeminiHeaders();
+      Map<String, String> headers = GenerativeAiUtil.buildGeminiHeaders(apiKey);
       byte[] body = payload.toString().getBytes("UTF-8");
       HttpUtil.post(LOG_TAG, endpoint, body, headers, new HttpUtil.HttpCallback() {
         @Override
         public void onResponse(int responseCode, byte[] content, String error) {
           if (error != null) {
-            ErrorOccurred(responseCode, extractErrorMessage(error));
+            ErrorOccurred(responseCode, GenerativeAiUtil.extractErrorMessage(error));
             return;
           }
           try {
@@ -577,26 +526,18 @@ public class ChatBot extends AndroidNonvisibleComponent {
               ErrorOccurred(responseCode, "Empty response from Gemini");
               return;
             }
-            JSONObject candidate = candidates.getJSONObject(0);
-            JSONObject contentObj = candidate.optJSONObject("content");
+            JSONObject contentObj = candidates.getJSONObject(0).optJSONObject("content");
             JSONArray parts = contentObj != null ? contentObj.optJSONArray("parts") : null;
             StringBuilder textBuilder = new StringBuilder();
-            byte[] imageBytes = null;
             if (parts != null) {
               for (int i = 0; i < parts.length(); i++) {
                 JSONObject part = parts.getJSONObject(i);
                 if (part.has("text") && !part.isNull("text")) {
                   textBuilder.append(part.getString("text"));
                 }
-                JSONObject inlineData = part.optJSONObject("inlineData");
-                if (inlineData == null) {
-                  inlineData = part.optJSONObject("inline_data");
-                }
-                if (inlineData != null && inlineData.has("data")) {
-                  imageBytes = Base64.decode(inlineData.getString("data"), Base64.DEFAULT);
-                }
               }
             }
+            byte[] imageBytes = GenerativeAiUtil.extractGeminiInlineImageBytes(parts);
             String answer = textBuilder.toString();
             if (imageBytes != null && imageBytes.length > 0) {
               saveChatBotImageAndNotify(answer, imageBytes);
@@ -621,35 +562,24 @@ public class ChatBot extends AndroidNonvisibleComponent {
   private void performDirectAnthropicRequest(final String question, Bitmap image,
       final long requestEpoch) {
     try {
-      final String endpoint = resolveAnthropicEndpoint("messages");
+      final String endpoint = GenerativeAiUtil.resolveAnthropicEndpoint(
+          serviceURL, isDefaultServiceUrl(), "messages");
       final String activeModel = !model.isEmpty() ? model : DEFAULT_ANTHROPIC_MODEL;
 
       JSONArray messages = new JSONArray();
-      List<ConversationTurn> historySnapshot = getHistorySnapshot();
-      for (ConversationTurn turn : historySnapshot) {
-        JSONObject msg = new JSONObject();
-        msg.put("role", turn.role);
-        msg.put("content", turn.text);
-        messages.put(msg);
+      for (ConversationTurn turn : getHistorySnapshot()) {
+        messages.put(new JSONObject().put("role", turn.role).put("content", turn.text));
       }
 
-      JSONObject userMsg = new JSONObject();
-      userMsg.put("role", "user");
+      JSONObject userMsg = new JSONObject().put("role", "user");
       if (image != null) {
         final JSONArray parts = new JSONArray();
-        JSONObject sourceObj = new JSONObject();
-        sourceObj.put("type", "base64");
-        sourceObj.put("media_type", "image/png");
-        sourceObj.put("data", bitmapToBase64Png(image));
-        JSONObject imagePart = new JSONObject();
-        imagePart.put("type", "image");
-        imagePart.put("source", sourceObj);
-        parts.put(imagePart);
-
-        JSONObject textPart = new JSONObject();
-        textPart.put("type", "text");
-        textPart.put("text", question);
-        parts.put(textPart);
+        JSONObject sourceObj = new JSONObject()
+            .put("type", "base64")
+            .put("media_type", "image/png")
+            .put("data", GenerativeAiUtil.bitmapToBase64Png(image));
+        parts.put(new JSONObject().put("type", "image").put("source", sourceObj));
+        parts.put(new JSONObject().put("type", "text").put("text", question));
         userMsg.put("content", parts);
       } else {
         userMsg.put("content", question);
@@ -659,18 +589,18 @@ public class ChatBot extends AndroidNonvisibleComponent {
       JSONObject payload = new JSONObject();
       payload.put("model", activeModel);
       payload.put("max_tokens", maxTokens > 0 ? maxTokens : DEFAULT_ANTHROPIC_MAX_TOKENS);
-      if (system != null && !system.isEmpty()) {
+      if (!system.isEmpty()) {
         payload.put("system", system);
       }
       payload.put("messages", messages);
 
-      Map<String, String> headers = buildAnthropicHeaders();
+      Map<String, String> headers = GenerativeAiUtil.buildAnthropicHeaders(apiKey);
       byte[] body = payload.toString().getBytes("UTF-8");
       HttpUtil.post(LOG_TAG, endpoint, body, headers, new HttpUtil.HttpCallback() {
         @Override
         public void onResponse(int responseCode, byte[] content, String error) {
           if (error != null) {
-            ErrorOccurred(responseCode, extractErrorMessage(error));
+            ErrorOccurred(responseCode, GenerativeAiUtil.extractErrorMessage(error));
             return;
           }
           try {
@@ -701,25 +631,30 @@ public class ChatBot extends AndroidNonvisibleComponent {
   }
 
   private void fetchDirectModels() {
-    final String normalizedProvider = normalizeProvider(provider);
+    final String normalizedProvider = GenerativeAiUtil.normalizeProvider(provider);
     String url;
     Map<String, String> headers;
     if (normalizedProvider.equals("gemini") || normalizedProvider.equals("google")) {
-      url = resolveGeminiBaseUrl() + "/models";
-      headers = buildGeminiHeaders();
+      url = GenerativeAiUtil.resolveGeminiBaseUrl(serviceURL, isDefaultServiceUrl()) + "/models";
+      headers = GenerativeAiUtil.buildGeminiHeaders(apiKey);
     } else if (normalizedProvider.equals("anthropic") || normalizedProvider.equals("claude")) {
-      url = resolveAnthropicEndpoint("models");
-      headers = buildAnthropicHeaders();
+      url = GenerativeAiUtil.resolveAnthropicEndpoint(
+          serviceURL, isDefaultServiceUrl(), "models");
+      headers = GenerativeAiUtil.buildAnthropicHeaders(apiKey);
     } else {
-      url = resolveOpenAiEndpoint("models", normalizedProvider);
-      headers = buildOpenAiHeaders();
+      String defaultBase = normalizedProvider.equals("ollama")
+          ? GenerativeAiUtil.DEFAULT_OLLAMA_BASE_URL
+          : GenerativeAiUtil.DEFAULT_OPENAI_BASE_URL;
+      url = GenerativeAiUtil.resolveOpenAiEndpoint(
+          serviceURL, isDefaultServiceUrl(), "models", defaultBase);
+      headers = GenerativeAiUtil.buildOpenAiHeaders(apiKey, "application/json");
     }
 
     HttpUtil.get(LOG_TAG, url, headers, new HttpUtil.HttpCallback() {
       @Override
       public void onResponse(int responseCode, byte[] content, String error) {
         if (error != null) {
-          ErrorOccurred(responseCode, extractErrorMessage(error));
+          ErrorOccurred(responseCode, GenerativeAiUtil.extractErrorMessage(error));
           return;
         }
         try {
@@ -769,7 +704,8 @@ public class ChatBot extends AndroidNonvisibleComponent {
       + "\"ResetConversation\" function to reset for a new conversation.")
   public void ConverseWithImage(final String question, final Object source) {
     try {
-      final Bitmap bitmap = loadImage(source);
+      final Bitmap bitmap = GenerativeAiUtil.scaleProportionally(
+          GenerativeAiUtil.loadBitmapFromSource(form, source), MAX_IMAGE_DIMENSION);
       if (bitmap != null) {
         AsynchUtil.runAsynchronously(new Runnable() {
           @Override
@@ -811,7 +747,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
    * Event indicating that we have received a response from the chatbot which
    * includes an Image and possibly text to go with it.
    *
-   * @param responseText Textural Response from model
+   * @param responseText Textual Response from model
    * @param fileName Uri of Image Response
    */
   @SimpleEvent(description = "Event fired when the Chat Bot answers a question, with an image.")
@@ -824,6 +760,11 @@ public class ChatBot extends AndroidNonvisibleComponent {
     });
   }
 
+  /**
+   * Event fired when the list of available models is fetched.
+   *
+   * @param models list of model identifiers
+   */
   @SimpleEvent(description = "Event fired when models list is fetched.")
   public void GotModels(final YailList models) {
     form.runOnUiThread(new Runnable() {
@@ -834,6 +775,11 @@ public class ChatBot extends AndroidNonvisibleComponent {
     });
   }
 
+  /**
+   * Event fired when the list of available providers is fetched.
+   *
+   * @param providers list of provider names
+   */
   @SimpleEvent(description = "Event fired when providers list is fetched.")
   public void GotProviders(final YailList providers) {
     form.runOnUiThread(new Runnable() {
@@ -864,7 +810,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
       + "\"You are a funny person.\"",
       userVisible = true)
   public void System(String system) {
-    this.system = system;
+    this.system = system == null ? "" : system;
   }
 
   /**
@@ -878,7 +824,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
       + "to change it.",
       userVisible = true, category = PropertyCategory.ADVANCED)
   public void Token(String token) {
-    this.token = token;
+    this.token = token == null ? "" : token;
   }
 
   /**
@@ -893,7 +839,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
           + "it will be used instead of the proxy's built-in key. When UseProxy is false, "
           + "it is used directly with the provider API.")
   public void ApiKey(String apikey) {
-    this.apiKey = apikey;
+    this.apiKey = apikey == null ? "" : apikey;
   }
 
   @SimpleProperty
@@ -976,7 +922,7 @@ public class ChatBot extends AndroidNonvisibleComponent {
       + "REST API endpoint (when UseProxy is false) will be used.",
       category = PropertyCategory.ADVANCED)
   public void ServiceURL(String url) {
-    if (url == null || url.trim().isEmpty() || url.trim().equals("DEFAULT")) {
+    if (url == null || url.trim().isEmpty() || url.trim().equalsIgnoreCase("DEFAULT")) {
       serviceURL = CHATBOT_SERVICE_URL;
       apiURL = CHATBOT_API_URL;
     } else {
@@ -1054,50 +1000,6 @@ public class ChatBot extends AndroidNonvisibleComponent {
       });
   }
 
-  private Bitmap loadImage(Object source) throws IOException {
-    Bitmap bitmap = null;
-    if (DEBUG) {
-      Log.d(LOG_TAG, "loadImage source = " + source);
-    }
-    if (source instanceof Canvas) {
-      bitmap = ((Canvas) source).getBitmap();
-    } else if (source instanceof Image) {
-      View view = ((Image) source).getView();
-      Drawable drawable = (view instanceof ImageView)
-          ? ((ImageView) view).getDrawable() : null;
-      if (drawable == null) {
-        drawable = view.getBackground();
-      }
-      if (drawable instanceof BitmapDrawable) {
-        bitmap = ((BitmapDrawable) drawable).getBitmap();
-      }
-    } else if (source != null) {
-      String sourceStr = source.toString();
-      BitmapDrawable drawable = MediaUtil.getBitmapDrawable(form, sourceStr);
-      if (drawable != null) {
-        bitmap = drawable.getBitmap();
-      }
-    }
-    if (bitmap != null) {
-      int width = bitmap.getWidth();
-      int height = bitmap.getHeight();
-      int maxDim = Math.max(width, height);
-      if (maxDim > MAX_IMAGE_DIMENSION) {
-        float scale = (float) MAX_IMAGE_DIMENSION / (float) maxDim;
-        int scaledWidth = Math.max(1, Math.round(width * scale));
-        int scaledHeight = Math.max(1, Math.round(height * scale));
-        bitmap = Bitmap.createScaledBitmap(bitmap, scaledWidth, scaledHeight, true);
-      }
-    }
-    return bitmap;
-  }
-
-  /*
-   * Parse response from the Chatbot proxy. Extract the image data from the
-   * returned protocol buffer, if provided. Call either GotResponse,
-   * or GotResponseWithImage depending on whether or not an image was
-   * returned.
-   */
   private void parseResponse(ChatBotToken.response response, boolean doImage) {
     String responseText = response.getAnswer();
     byte[] responseImage = response.getOutputimage().toByteArray();
@@ -1108,8 +1010,6 @@ public class ChatBot extends AndroidNonvisibleComponent {
     if (responseImage != null && responseImage.length > 0) {
       saveChatBotImageAndNotify(responseText, responseImage);
     } else if (doImage) {
-      // If we asked for an image, but didn't get one, still trigger
-      // GotResponseWithImage with an empty string for the image.
       GotResponseWithImage(responseText, "");
     } else {
       GotResponse(responseText);
@@ -1151,152 +1051,5 @@ public class ChatBot extends AndroidNonvisibleComponent {
 
   private boolean isDefaultServiceUrl() {
     return serviceURL == null || serviceURL.isEmpty() || serviceURL.equals(CHATBOT_SERVICE_URL);
-  }
-
-  private static String normalizeProvider(String rawProvider) {
-    return rawProvider == null ? "" : rawProvider.trim().toLowerCase(Locale.US);
-  }
-
-  private static String trimTrailingSlash(String url) {
-    String result = url.trim();
-    while (result.endsWith("/")) {
-      result = result.substring(0, result.length() - 1);
-    }
-    return result;
-  }
-
-  private String resolveOpenAiEndpoint(String suffix, String normalizedProvider) {
-    String base;
-    if (isDefaultServiceUrl()) {
-      base = normalizedProvider.equals("ollama")
-          ? DEFAULT_OLLAMA_BASE_URL : DEFAULT_OPENAI_BASE_URL;
-    } else {
-      String custom = trimTrailingSlash(serviceURL);
-      if (custom.endsWith("/chat/completions")) {
-        if (suffix.equals("chat/completions")) {
-          return custom;
-        }
-        base = custom.substring(0, custom.length() - "/chat/completions".length());
-      } else if (custom.endsWith("/images/generations")) {
-        if (suffix.equals("images/generations")) {
-          return custom;
-        }
-        base = custom.substring(0, custom.length() - "/images/generations".length());
-      } else {
-        base = custom;
-      }
-    }
-    return base + "/" + suffix;
-  }
-
-  private String resolveGeminiBaseUrl() {
-    if (isDefaultServiceUrl()) {
-      return DEFAULT_GEMINI_BASE_URL;
-    }
-    String custom = trimTrailingSlash(serviceURL);
-    int modelsIdx = custom.indexOf("/models/");
-    if (modelsIdx != -1) {
-      return custom.substring(0, modelsIdx);
-    }
-    return custom;
-  }
-
-  private String resolveGeminiGenerateUrl(String activeModel) {
-    if (!isDefaultServiceUrl()) {
-      String custom = trimTrailingSlash(serviceURL);
-      if (custom.contains(":generateContent")) {
-        return custom;
-      }
-    }
-    return resolveGeminiBaseUrl() + "/models/" + activeModel + ":generateContent";
-  }
-
-  private String resolveAnthropicEndpoint(String suffix) {
-    String base;
-    if (isDefaultServiceUrl()) {
-      base = DEFAULT_ANTHROPIC_BASE_URL;
-    } else {
-      String custom = trimTrailingSlash(serviceURL);
-      if (custom.endsWith("/messages")) {
-        if (suffix.equals("messages")) {
-          return custom;
-        }
-        base = custom.substring(0, custom.length() - "/messages".length());
-      } else {
-        base = custom;
-      }
-    }
-    return base + "/" + suffix;
-  }
-
-  private Map<String, String> buildOpenAiHeaders() {
-    Map<String, String> headers = new HashMap<>();
-    headers.put("Content-Type", "application/json");
-    if (apiKey != null && !apiKey.isEmpty()) {
-      headers.put("Authorization", "Bearer " + apiKey);
-    }
-    return headers;
-  }
-
-  private Map<String, String> buildGeminiHeaders() {
-    Map<String, String> headers = new HashMap<>();
-    headers.put("Content-Type", "application/json");
-    if (apiKey != null && !apiKey.isEmpty()) {
-      headers.put("x-goog-api-key", apiKey);
-    }
-    return headers;
-  }
-
-  private Map<String, String> buildAnthropicHeaders() {
-    Map<String, String> headers = new HashMap<>();
-    headers.put("Content-Type", "application/json");
-    headers.put("anthropic-version", ANTHROPIC_API_VERSION);
-    if (apiKey != null && !apiKey.isEmpty()) {
-      headers.put("x-api-key", apiKey);
-    }
-    return headers;
-  }
-
-  private static String bitmapToBase64Png(Bitmap bitmap) {
-    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-    bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer);
-    return Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP);
-  }
-
-  private static String extractOpenAiMessageText(JSONObject messageObj) throws JSONException {
-    Object content = messageObj.opt("content");
-    if (content instanceof String) {
-      return (String) content;
-    } else if (content instanceof JSONArray) {
-      JSONArray arr = (JSONArray) content;
-      StringBuilder sb = new StringBuilder();
-      for (int i = 0; i < arr.length(); i++) {
-        JSONObject part = arr.optJSONObject(i);
-        if (part != null && part.has("text")) {
-          sb.append(part.optString("text", ""));
-        }
-      }
-      return sb.toString();
-    }
-    return "";
-  }
-
-  private static String extractErrorMessage(String rawError) {
-    if (rawError == null || rawError.isEmpty()) {
-      return "Unknown error";
-    }
-    try {
-      JSONObject json = new JSONObject(rawError);
-      JSONObject errObj = json.optJSONObject("error");
-      if (errObj != null && errObj.has("message")) {
-        return errObj.getString("message");
-      }
-      if (json.has("message")) {
-        return json.getString("message");
-      }
-    } catch (JSONException ignored) {
-      // Fall through to return raw error text
-    }
-    return rawError;
   }
 }

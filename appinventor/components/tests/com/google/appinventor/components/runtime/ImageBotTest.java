@@ -81,6 +81,9 @@ public class ImageBotTest extends RobolectricTestBase {
     }
   }
 
+  /**
+   * Stops the local HTTP test server.
+   */
   @After
   public void tearDown() {
     if (server != null) {
@@ -177,8 +180,13 @@ public class ImageBotTest extends RobolectricTestBase {
     assertEquals("openai", imageBot.Provider());
     assertEquals("", imageBot.Model());
     assertEquals(256, imageBot.Size());
+    assertEquals("", imageBot.ApiKey());
     imageBot.ApiKey("my-key");
     assertEquals("my-key", imageBot.ApiKey());
+    imageBot.ApiKey(null);
+    assertEquals("", imageBot.ApiKey());
+    imageBot.ServiceURL(" default ");
+    assertEquals("DEFAULT", imageBot.ServiceURL());
   }
 
   @Test

@@ -16,11 +16,16 @@ struct ProviderResponse: Decodable {
 }
 
 open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_response> {
+  private struct ConversationTurn {
+    let role: String
+    let text: String
+  }
+
   private static let SERVICE_URL = CHATBOT_HOST.appendingPathComponent("chat/v1")
   private var _uuid = ""
   private var _serviceURL = "DEFAULT"
   private let historyQueue = DispatchQueue(label: "com.appinventor.ChatBot.history")
-  private var conversationHistory: [[String: Any]] = []
+  private var conversationHistory: [ConversationTurn] = []
   private var conversationEpoch: Int = 0
 
   @objc public init(_ container: ComponentContainer) {
@@ -44,12 +49,15 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
       return _serviceURL
     }
     set {
-      _serviceURL = newValue
-      if newValue.isEmpty || newValue.caseInsensitiveCompare("DEFAULT") == .orderedSame {
+      let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      if trimmed.isEmpty || trimmed.caseInsensitiveCompare("DEFAULT") == .orderedSame {
         _serviceURL = "DEFAULT"
         super.url = ChatBot.SERVICE_URL
-      } else if let url = URL(string: newValue) {
-        super.url = url
+      } else {
+        _serviceURL = trimmed
+        if let url = URL(string: trimmed) {
+          super.url = url
+        }
       }
     }
   }
@@ -68,16 +76,18 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
   }
 
   @objc open func Converse(_ message: String) {
-    let requestEpoch = historyQueue.sync { conversationEpoch }
+    let state = historyQueue.sync { (_uuid, conversationEpoch) }
+    let currentUuid = state.0
+    let requestEpoch = state.1
     if !UseProxy {
       directConverse(message, imageData: nil, requestEpoch: requestEpoch)
       return
     }
     do {
       try doRequest(configuration: {
-        $0.uuid = _uuid
+        $0.uuid = currentUuid
         $0.question = message
-        if _uuid.isEmpty && !System.isEmpty {
+        if currentUuid.isEmpty && !System.isEmpty {
           $0.system = System
         }
         $0.provider = Provider
@@ -98,11 +108,13 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
   }
 
   @objc open func ConverseWithImage(_ message: String, _ source: AnyObject) {
-    guard let sourceData = loadImageData(source, resize: 1024) else {
+    guard let sourceData = loadImageData(source, resize: 1024, preserveAspectRatio: true) else {
       ErrorOccurred(kUnableToLoadSourceError, "Unable to load source")
       return
     }
-    let requestEpoch = historyQueue.sync { conversationEpoch }
+    let state = historyQueue.sync { (_uuid, conversationEpoch) }
+    let currentUuid = state.0
+    let requestEpoch = state.1
     if !UseProxy {
       directConverse(message, imageData: sourceData, requestEpoch: requestEpoch)
       return
@@ -110,9 +122,9 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
     print("Image size: \(sourceData.count)")
     do {
       try doRequest(configuration: {
-        $0.uuid = _uuid
+        $0.uuid = currentUuid
         $0.question = message
-        if _uuid.isEmpty && !System.isEmpty {
+        if currentUuid.isEmpty && !System.isEmpty {
           $0.system = System
         }
         $0.provider = Provider
@@ -134,17 +146,19 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
   }
 
   @objc open func CreateImage(_ prompt: String) {
-    let requestEpoch = historyQueue.sync { conversationEpoch }
+    let state = historyQueue.sync { (_uuid, conversationEpoch) }
+    let currentUuid = state.0
+    let requestEpoch = state.1
     if !UseProxy {
       directCreateImage(prompt)
       return
     }
     do {
       try doRequest(configuration: {
-        $0.uuid = _uuid
+        $0.uuid = currentUuid
         $0.question = prompt
         $0.doimage = true
-        if _uuid.isEmpty && !System.isEmpty {
+        if currentUuid.isEmpty && !System.isEmpty {
           $0.system = System
         }
         $0.provider = Provider
@@ -258,6 +272,7 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
     var request = URLRequest(url: url)
     request.httpMethod = method
     request.httpBody = body
+    request.timeoutInterval = 120
     headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     if body != nil && headers["Content-Type"] == nil {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -325,15 +340,19 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
       ErrorOccurred(kRequestError, "Unable to parse service URL")
       return
     }
-    var history = historyQueue.sync { conversationHistory }
+    var messages: [[String: Any]] = []
     if !System.isEmpty {
-      history.insert(["role": "system", "content": System], at: 0)
+      messages.append(["role": "system", "content": System])
+    }
+    let history = historyQueue.sync { conversationHistory }
+    for turn in history {
+      messages.append(["role": turn.role, "content": turn.text])
     }
     let content = openAIContent(message, imageData: imageData)
-    history.append(["role": "user", "content": content])
+    messages.append(["role": "user", "content": content])
     var payload: [String: Any] = [
       "model": Model.isEmpty ? (directProvider == "ollama" ? "gemma3" : "gpt-4o-mini") : Model,
-      "messages": history
+      "messages": messages
     ]
     if MaxTokens > 0 {
       payload["max_completion_tokens"] = Int(MaxTokens)
@@ -349,18 +368,28 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
         do {
           let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
           let choices = json?["choices"] as? [[String: Any]]
-          let choice = choices?.first?["message"] as? [String: Any]
-          guard let answer = choice?["content"] as? String else {
+          guard let messageObj = choices?.first?["message"] as? [String: Any] else {
             self.ErrorOccurred(code, "Invalid response from service")
             return
           }
-          self.appendTurnIfCurrent(requestEpoch, content, answer)
+          let answer = self.extractOpenAIMessageText(messageObj)
+          self.appendTurnIfCurrent(requestEpoch, message, answer)
           self.GotResponse(answer)
         } catch {
           self.ErrorOccurred(code, "\(error)")
         }
       }
     }
+  }
+
+  private func extractOpenAIMessageText(_ messageObj: [String: Any]) -> String {
+    if let text = messageObj["content"] as? String {
+      return text
+    }
+    if let parts = messageObj["content"] as? [[String: Any]] {
+      return parts.compactMap { $0["text"] as? String }.joined()
+    }
+    return ""
   }
 
   private func directOpenAIHeaders() -> [String: String] {
@@ -378,13 +407,9 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
       return
     }
     let history = historyQueue.sync { conversationHistory }
-    var contents = history.compactMap { turn -> [String: Any]? in
-      guard let role = turn["role"] as? String,
-            let parts = self.geminiParts(turn["content"]) else {
-        return nil
-      }
-      return ["role": role == "assistant" ? "model" : "user",
-              "parts": parts]
+    var contents: [[String: Any]] = history.map { turn in
+      return ["role": turn.role == "assistant" ? "model" : "user",
+              "parts": [["text": turn.text]]]
     }
     var parts: [[String: Any]] = [["text": message]]
     if let imageData = imageData {
@@ -403,8 +428,7 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
         self.ErrorOccurred(code, "Invalid response from service")
         return
       }
-      self.appendTurnIfCurrent(requestEpoch, self.openAIContent(message, imageData: imageData),
-                               answer)
+      self.appendTurnIfCurrent(requestEpoch, message, answer)
       self.GotResponse(answer)
     }
   }
@@ -415,15 +439,22 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
       return
     }
     let history = historyQueue.sync { conversationHistory }
-    var messages = history.compactMap { turn -> [String: Any]? in
-      guard let role = turn["role"] as? String,
-            let content = self.anthropicContent(turn["content"]) else {
-        return nil
-      }
-      return ["role": role, "content": content]
+    var messages: [[String: Any]] = history.map { turn in
+      return ["role": turn.role, "content": turn.text]
     }
-    let userContent = openAIContent(message, imageData: imageData)
-    messages.append(["role": "user", "content": anthropicContent(userContent) ?? message])
+    let userContent: Any
+    if let imageData = imageData {
+      userContent = [
+        ["type": "image", "source": [
+          "type": "base64", "media_type": "image/png",
+          "data": imageData.base64EncodedString()
+        ]],
+        ["type": "text", "text": message]
+      ]
+    } else {
+      userContent = message
+    }
+    messages.append(["role": "user", "content": userContent])
     var payload: [String: Any] = [
       "model": Model.isEmpty ? "claude-sonnet-4-6" : Model,
       "max_tokens": MaxTokens > 0 ? Int(MaxTokens) : 4096,
@@ -454,7 +485,7 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
             self.ErrorOccurred(code, "Invalid response from service")
             return
           }
-          self.appendTurnIfCurrent(requestEpoch, userContent, answer)
+          self.appendTurnIfCurrent(requestEpoch, message, answer)
           self.GotResponse(answer)
         } catch {
           self.ErrorOccurred(code, "\(error)")
@@ -517,48 +548,6 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
     ]
   }
 
-  private func geminiParts(_ content: Any?) -> [[String: Any]]? {
-    if let text = content as? String {
-      return [["text": text]]
-    }
-    guard let content = content as? [[String: Any]] else { return nil }
-    var parts: [[String: Any]] = []
-    for item in content {
-      if let text = item["text"] as? String {
-        parts.append(["text": text])
-      } else if let imageURL = item["image_url"] as? [String: Any],
-                let url = imageURL["url"] as? String,
-                let prefix = url.range(of: "base64,"),
-                let imageData = Data(base64Encoded: String(url[prefix.upperBound...])) {
-        parts.append(["inlineData": [
-          "mimeType": "image/png", "data": imageData.base64EncodedString()
-        ]])
-      }
-    }
-    return parts
-  }
-
-  private func anthropicContent(_ content: Any?) -> Any? {
-    if let text = content as? String {
-      return text
-    }
-    guard let content = content as? [[String: Any]] else { return nil }
-    var parts: [[String: Any]] = []
-    for item in content {
-      if let text = item["text"] as? String {
-        parts.append(["type": "text", "text": text])
-      } else if let imageURL = item["image_url"] as? [String: Any],
-                let url = imageURL["url"] as? String,
-                let prefix = url.range(of: "base64,") {
-        parts.append(["type": "image", "source": [
-          "type": "base64", "media_type": "image/png",
-          "data": String(url[prefix.upperBound...])
-        ]])
-      }
-    }
-    return parts
-  }
-
   private func updateUuidIfCurrent(_ requestEpoch: Int, _ newUuid: String) {
     historyQueue.sync {
       if conversationEpoch == requestEpoch {
@@ -567,11 +556,11 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
     }
   }
 
-  private func appendTurnIfCurrent(_ requestEpoch: Int, _ userContent: Any, _ answer: String) {
+  private func appendTurnIfCurrent(_ requestEpoch: Int, _ userText: String, _ answer: String) {
     historyQueue.sync {
       if conversationEpoch == requestEpoch {
-        conversationHistory.append(["role": "user", "content": userContent])
-        conversationHistory.append(["role": "assistant", "content": answer])
+        conversationHistory.append(ConversationTurn(role: "user", text: userText))
+        conversationHistory.append(ConversationTurn(role: "assistant", text: answer))
       }
     }
   }

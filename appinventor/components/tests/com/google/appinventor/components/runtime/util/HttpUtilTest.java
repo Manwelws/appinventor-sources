@@ -37,6 +37,11 @@ public class HttpUtilTest {
   private HttpServer server;
   private String baseUrl;
 
+  /**
+   * Starts a local HTTP test server with mock endpoints.
+   *
+   * @throws IOException if binding the server fails
+   */
   @Before
   public void setUp() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -84,6 +89,9 @@ public class HttpUtilTest {
     baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
+  /**
+   * Stops the local HTTP test server.
+   */
   @After
   public void tearDown() {
     if (server != null) {

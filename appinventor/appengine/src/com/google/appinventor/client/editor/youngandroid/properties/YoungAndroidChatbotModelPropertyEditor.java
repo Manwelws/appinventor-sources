@@ -22,7 +22,6 @@ import com.google.gwt.json.client.JSONObject;
 import com.google.gwt.json.client.JSONParser;
 import com.google.gwt.json.client.JSONValue;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 
@@ -45,7 +44,7 @@ public class YoungAndroidChatbotModelPropertyEditor extends ChoicePropertyEditor
           builder.sendRequest(null, new RequestCallback() {
             @Override
             public void onError(Request request, Throwable exception) {
-              reject.apply(new Promise.WrappedException(exception));
+              resolve.apply(parseModelChoices(null));
             }
 
             @Override
@@ -53,8 +52,7 @@ public class YoungAndroidChatbotModelPropertyEditor extends ChoicePropertyEditor
               try {
                 int statusCode = response.getStatusCode();
                 if (statusCode != Response.SC_OK) {
-                  reject.apply(new Promise.WrappedException(
-                      new IOException("Bad Response Code " + statusCode)));
+                  resolve.apply(parseModelChoices(null));
                   return;
                 }
                 String choiceInfo = response.getText();
@@ -62,12 +60,12 @@ public class YoungAndroidChatbotModelPropertyEditor extends ChoicePropertyEditor
                 String choiceString = getChatProxyInfo("model");
                 resolve.apply(parseModelChoices(choiceString));
               } catch (Exception e) {
-                reject.apply(new Promise.WrappedException(e));
+                resolve.apply(parseModelChoices(null));
               }
             }
           });
         } catch (RequestException e) {
-          reject.apply(new Promise.WrappedException(e));
+          resolve.apply(parseModelChoices(null));
         }
       });
 

@@ -20,7 +20,6 @@ import com.google.gwt.json.client.JSONArray;
 import com.google.gwt.json.client.JSONParser;
 import com.google.gwt.json.client.JSONValue;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -46,7 +45,7 @@ public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEdi
           builder.sendRequest(null, new RequestCallback() {
             @Override
             public void onError(Request request, Throwable exception) {
-              reject.apply(new Promise.WrappedException(exception));
+              resolve.apply(parseProviderChoices(null));
             }
 
             @Override
@@ -54,8 +53,7 @@ public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEdi
               try {
                 int statusCode = response.getStatusCode();
                 if (statusCode != Response.SC_OK) {
-                  reject.apply(new Promise.WrappedException(
-                      new IOException("Bad Response Code " + statusCode)));
+                  resolve.apply(parseProviderChoices(null));
                   return;
                 }
                 String choiceInfo = response.getText();
@@ -63,12 +61,12 @@ public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEdi
                 String choiceString = getChatProxyInfo("provider");
                 resolve.apply(parseProviderChoices(choiceString));
               } catch (Exception e) {
-                reject.apply(new Promise.WrappedException(e));
+                resolve.apply(parseProviderChoices(null));
               }
             }
           });
         } catch (RequestException e) {
-          reject.apply(new Promise.WrappedException(e));
+          resolve.apply(parseProviderChoices(null));
         }
       });
 
@@ -76,8 +74,8 @@ public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEdi
     super(choicePromise);
   }
 
-  private static final List<String> DIRECT_PROVIDERS =
-      Arrays.asList("openai", "gemini", "anthropic", "ollama");
+  private static final List<String> FALLBACK_PROVIDERS =
+      Arrays.asList("chatgpt", "openai", "gemini", "anthropic", "ollama");
 
   private static Choice[] parseProviderChoices(String choiceString) {
     Set<String> providerNames = new LinkedHashSet<String>();
@@ -100,7 +98,7 @@ public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEdi
         // Fall through to ensure direct-API providers are still selectable.
       }
     }
-    providerNames.addAll(DIRECT_PROVIDERS);
+    providerNames.addAll(FALLBACK_PROVIDERS);
     ArrayList<Choice> choices = new ArrayList<Choice>(providerNames.size());
     for (String name : providerNames) {
       choices.add(new Choice(name, name));

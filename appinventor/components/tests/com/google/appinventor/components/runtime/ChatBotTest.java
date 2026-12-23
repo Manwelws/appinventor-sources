@@ -83,6 +83,9 @@ public class ChatBotTest extends RobolectricTestBase {
     }
   }
 
+  /**
+   * Stops the local HTTP test server.
+   */
   @After
   public void tearDown() {
     if (server != null) {
@@ -231,19 +234,31 @@ public class ChatBotTest extends RobolectricTestBase {
   }
 
   @Test
-  public void testDefaultsAndServiceUrlSafety() {
+  public void testDefaultsAndNullSafetyAndServiceUrlSafety() {
     assertTrue(chatBot.UseProxy());
     assertEquals(0, chatBot.MaxTokens());
     assertEquals("DEFAULT", chatBot.ServiceURL());
     assertEquals("chatgpt", chatBot.Provider());
+    assertEquals("", chatBot.Model());
+    assertEquals("", chatBot.ApiKey());
+    assertEquals("", chatBot.System());
+
+    chatBot.ApiKey(null);
+    chatBot.System(null);
+    chatBot.Token(null);
+    chatBot.Provider(null);
+    chatBot.Model(null);
+    assertEquals("", chatBot.ApiKey());
+    assertEquals("", chatBot.System());
+    assertEquals("", chatBot.Provider());
     assertEquals("", chatBot.Model());
 
     // Malformed URL should not throw an exception
     chatBot.ServiceURL("not a valid uri :::");
     assertEquals("not a valid uri :::", chatBot.ServiceURL());
 
-    // Resetting to DEFAULT restores default URL
-    chatBot.ServiceURL("DEFAULT");
+    // Resetting to DEFAULT (case-insensitive) restores default URL
+    chatBot.ServiceURL(" default ");
     assertEquals("DEFAULT", chatBot.ServiceURL());
   }
 

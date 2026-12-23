@@ -34,12 +34,15 @@ open class ImageBot: ProxiedComponent<ImageBot_token, ImageBot_request, ImageBot
       return _serviceURL
     }
     set {
-      _serviceURL = newValue
-      if newValue.isEmpty || newValue.caseInsensitiveCompare("DEFAULT") == .orderedSame {
+      let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      if trimmed.isEmpty || trimmed.caseInsensitiveCompare("DEFAULT") == .orderedSame {
         _serviceURL = "DEFAULT"
         super.url = ImageBot.SERVICE_URL
-      } else if let url = URL(string: newValue) {
-        super.url = url
+      } else {
+        _serviceURL = trimmed
+        if let url = URL(string: trimmed) {
+          super.url = url
+        }
       }
     }
   }
@@ -239,6 +242,7 @@ open class ImageBot: ProxiedComponent<ImageBot_token, ImageBot_request, ImageBot
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.httpBody = body
+    request.timeoutInterval = 120
     headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     URLSession.shared.dataTask(with: request) { data, response, error in
       let code = Int32((response as? HTTPURLResponse)?.statusCode ?? Int(kRequestError))
@@ -525,20 +529,39 @@ extension CIImage {
 #endif
 
 
-func loadImageData(_ source: AnyObject, resize: Int? = nil) -> Data? {
+func loadImageData(_ source: AnyObject, resize: Int? = nil,
+                   preserveAspectRatio: Bool = false) -> Data? {
   guard let bitmap = loadImage(source) else {
     return nil
   }
-  if let resize = resize {
-    let filter = CIFilter(name: "CILanczosScaleTransform")!
-    let targetSize = CGSize(width: CGFloat(resize), height: CGFloat(resize))
-    let scale = targetSize.height / bitmap.extent.height
-    let aspectRatio = targetSize.width / (bitmap.extent.width * scale)
-    filter.setValue(bitmap, forKey: kCIInputImageKey)
-    filter.setValue(scale, forKey: kCIInputScaleKey)
-    filter.setValue(aspectRatio, forKey: kCIInputAspectRatioKey)
-    if let resizedImage = filter.outputImage {
-      return ImageBot.context.pngRepresentation(of: resizedImage, format: .ARGB8, colorSpace: ImageBot.sRGB)
+  if let resize = resize, resize > 0 {
+    let width = bitmap.extent.width
+    let height = bitmap.extent.height
+    if preserveAspectRatio {
+      let maxDim = max(width, height)
+      if maxDim > CGFloat(resize) {
+        let scale = CGFloat(resize) / maxDim
+        let filter = CIFilter(name: "CILanczosScaleTransform")!
+        filter.setValue(bitmap, forKey: kCIInputImageKey)
+        filter.setValue(scale, forKey: kCIInputScaleKey)
+        filter.setValue(1.0, forKey: kCIInputAspectRatioKey)
+        if let resizedImage = filter.outputImage {
+          return ImageBot.context.pngRepresentation(
+              of: resizedImage, format: .ARGB8, colorSpace: ImageBot.sRGB)
+        }
+      }
+    } else {
+      let filter = CIFilter(name: "CILanczosScaleTransform")!
+      let targetSize = CGSize(width: CGFloat(resize), height: CGFloat(resize))
+      let scale = targetSize.height / height
+      let aspectRatio = targetSize.width / (width * scale)
+      filter.setValue(bitmap, forKey: kCIInputImageKey)
+      filter.setValue(scale, forKey: kCIInputScaleKey)
+      filter.setValue(aspectRatio, forKey: kCIInputAspectRatioKey)
+      if let resizedImage = filter.outputImage {
+        return ImageBot.context.pngRepresentation(
+            of: resizedImage, format: .ARGB8, colorSpace: ImageBot.sRGB)
+      }
     }
   }
   return ImageBot.context.pngRepresentation(of: bitmap, format: .ARGB8, colorSpace: ImageBot.sRGB)

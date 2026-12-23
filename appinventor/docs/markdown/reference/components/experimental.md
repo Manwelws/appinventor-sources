@@ -66,10 +66,10 @@ The ChatBot component is a non-visible component for chatting with an AI
  returned by the AI provider or proxy server.
 
 {:id="ChatBot.GotModels"} GotModels(*models*{:.list})
-: Event fired when models list is fetched.
+: Event fired when the list of available models is fetched.
 
 {:id="ChatBot.GotProviders"} GotProviders(*providers*{:.list})
-: Event fired when providers list is fetched.
+: Event fired when the list of available providers is fetched.
 
 {:id="ChatBot.GotResponse"} GotResponse(*responseText*{:.text})
 : Event indicating that a request has finished and has returned data (output from ChatBot).
@@ -92,7 +92,7 @@ The ChatBot component is a non-visible component for chatting with an AI
 : Create an image from a text description.
 
 {:id="ChatBot.GetModels" class="method"} <i/> GetModels()
-: Get the list of available models.
+: Get the list of available models from the active proxy or direct provider.
 
 {:id="ChatBot.GetProviders" class="method"} <i/> GetProviders()
 : Get the list of available providers.

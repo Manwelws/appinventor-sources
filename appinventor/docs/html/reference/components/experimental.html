@@ -139,34 +139,36 @@
 <h2 id="ChatBot">ChatBot</h2>
 
 <p>The ChatBot component is a non-visible component for chatting with an AI
- chatbot. This version uses a proxy run by MIT that in turn uses the ChatGPT
- generative large language model.</p>
+ chatbot. By default, it communicates with a proxy run by MIT that supports
+ multiple LLM providers. Set UseProxy to false to connect directly to OpenAI,
+ OpenAI-compatible endpoints, Google Gemini, Anthropic Claude, or Ollama using
+ your own API key and/or custom ServiceURL.</p>
 
 <h3 id="ChatBot-Properties">Properties</h3>
 
 <dl class="properties">
   <dt id="ChatBot.ApiKey" class="text"><em>ApiKey</em></dt>
-  <dd>An ApiKey for ChatGPT. User supplied. If provided, we will use it instead of the
- API key embedded in the chat proxy service.</dd>
-</dl>
-
-<p>Note: We do not provide this as a DesignerProperty, it should be stored using the
- blocks, preferably using the Obfuscated Text block to provide some protection
- (not perfect protection) of the key embedded in a packaged app.</p>
-
-<dl>
+  <dd>A provider API key supplied by the user. When UseProxy is true, if provided it
+ is forwarded instead of the key embedded in the proxy server. When UseProxy is
+ false, it is used directly to authenticate with the selected provider.
+ Consider storing your key using the Obfuscated Text block when packaging apps.</dd>
+  <dt id="ChatBot.MaxTokens" class="number"><em>MaxTokens</em></dt>
+  <dd>Maximum number of output tokens to generate when UseProxy is false. Set to 0 to use the provider’s default limit.</dd>
   <dt id="ChatBot.Model" class="text"><em>Model</em></dt>
-  <dd>Set the name of the model to use. See https://appinv.us/chatbot for the current list of supported models. Leaving this blank will result in the default model set by the provider being used</dd>
+  <dd>Set the name of the model to use. See https://appinv.us/chatbot for the current list of supported proxy models, or specify any model supported by your direct provider when UseProxy is false. Leaving this blank uses the provider’s default model.</dd>
   <dt id="ChatBot.Provider" class="text"><em>Provider</em></dt>
-  <dd>Set the name of the provider to use. See https://appinv.us/chatbot for the current list of supported providers.</dd>
+  <dd>Set the name of the provider to use. See https://appinv.us/chatbot for supported MIT proxy providers, or use “openai”, “gemini”, “anthropic”, or “ollama” when UseProxy is false.</dd>
   <dt id="ChatBot.ServiceURL" class="text"><em>ServiceURL</em></dt>
   <dd>Set the ChatBot service URL. A setting of “DEFAULT” means that the
- MIT server will be used.</dd>
+ MIT server (when UseProxy is true) or the provider’s default API endpoint
+ (when UseProxy is false) will be used.</dd>
   <dt id="ChatBot.System" class="text"><em>System</em></dt>
-  <dd>The “System” value given to ChatGPT. It is used to set the tone of a conversation. For example: “You are a funny person.”</dd>
+  <dd>The “System” prompt given to the AI model. It is used to set the tone or instructions for a conversation. For example: “You are a funny person.”</dd>
   <dt id="ChatBot.Token" class="text wo"><em>Token</em></dt>
   <dd>The MIT Access token to use. MIT App Inventor will automatically fill this
- value in. You should not need to change it.</dd>
+ value in. You should not need to change it. Not required when UseProxy is false.</dd>
+  <dt id="ChatBot.UseProxy" class="boolean"><em>UseProxy</em></dt>
+  <dd>If true (default), requests are sent through the MIT ChatBot proxy server. If false, requests are sent directly to the configured Provider’s REST API using your ApiKey and optional custom ServiceURL.</dd>
 </dl>
 
 <h3 id="ChatBot-Events">Events</h3>
@@ -174,9 +176,8 @@
 <dl class="events">
   <dt id="ChatBot.ErrorOccurred">ErrorOccurred(<em class="number">responseCode</em>,<em class="text">responseText</em>)</dt>
   <dd>The ErrorOccurred event will be run when an error occurs during
- processing, such as if your you are over usage quota, or some
- other error signaled by ChatGPT or PaLM. See
- https://appinv.us/chatbot for current information.</dd>
+ processing, such as if you are over usage quota, or an error is
+ returned by the AI provider or proxy server.</dd>
   <dt id="ChatBot.GotModels">GotModels(<em class="list">models</em>)</dt>
   <dd>Event fired when models list is fetched.</dd>
   <dt id="ChatBot.GotProviders">GotProviders(<em class="list">providers</em>)</dt>
@@ -184,7 +185,7 @@
   <dt id="ChatBot.GotResponse">GotResponse(<em class="text">responseText</em>)</dt>
   <dd>Event indicating that a request has finished and has returned data (output from ChatBot).</dd>
   <dt id="ChatBot.GotResponseWithImage">GotResponseWithImage(<em class="text">responseText</em>,<em class="text">fileName</em>)</dt>
-  <dd>Event indicating that we have received a response from the chatbot proxy which
+  <dd>Event indicating that we have received a response from the chatbot which
  includes an Image and possibly text to go with it.</dd>
 </dl>
 
@@ -196,7 +197,7 @@
   <dt id="ChatBot.ConverseWithImage" class="method"><i></i> ConverseWithImage(<em class="text">question</em>,<em class="any">source</em>)</dt>
   <dd>Ask a question of the Chat Bot using an Image. Successive calls will remember information from earlier in the conversation. Use the “ResetConversation” function to reset for a new conversation.</dd>
   <dt id="ChatBot.CreateImage" class="method"><i></i> CreateImage(<em class="text">description</em>)</dt>
-  <dd>Create an Image. Note: Only Gemini is currently supported. Do not specify a model in order to get the most up-to-date model to use.</dd>
+  <dd>Create an Image from a text description. When using the MIT proxy, Gemini is supported. When UseProxy is false, OpenAI and Gemini are supported. Leave Model blank to use the provider’s default image model.</dd>
   <dt id="ChatBot.GetModels" class="method"><i></i> GetModels()</dt>
   <dd>Get the list of available models.</dd>
   <dt id="ChatBot.GetProviders" class="method"><i></i> GetProviders()</dt>
@@ -292,21 +293,34 @@
 
 <h2 id="ImageBot">ImageBot</h2>
 
-<p>The ImageBot is a non-visible component that uses DALL-E 2 to create and edit images. You must
- supply your own OpenAI API key for this component by setting its ApiKey property in the blocks.</p>
+<p>The ImageBot is a non-visible component that creates and edits images using generative AI.
+ By default, it communicates with the MIT ImageBot proxy server. Set UseProxy to false to
+ connect directly to OpenAI (e.g., gpt-image-1, dall-e-3), OpenAI-compatible servers, or
+ Google Gemini (e.g., gemini-2.5-flash-image) with your own API key and optional ServiceURL.</p>
 
 <h3 id="ImageBot-Properties">Properties</h3>
 
 <dl class="properties">
-  <dt id="ImageBot.ApiKey" class="text wo"><em>ApiKey</em></dt>
-  <dd>Specifies the ApiKey used to authenticate with the ImageBot.</dd>
+  <dt id="ImageBot.ApiKey" class="text"><em>ApiKey</em></dt>
+  <dd>Specifies the ApiKey used to authenticate with the ImageBot provider.</dd>
   <dt id="ImageBot.InvertMask" class="boolean"><em>InvertMask</em></dt>
   <dd>Specifies whether the mask used for editing should have its alpha channel inverted.</dd>
+  <dt id="ImageBot.Model" class="text"><em>Model</em></dt>
+  <dd>The image model to use when UseProxy is false (for example, “gpt-image-1”, “dall-e-3”, or “gemini-2.5-flash-image”). Leaving this blank uses the provider’s default model.</dd>
+  <dt id="ImageBot.Provider" class="text"><em>Provider</em></dt>
+  <dd>The image generation provider to use when UseProxy is false (for example, “openai” or “gemini”).</dd>
+  <dt id="ImageBot.ServiceURL" class="text"><em>ServiceURL</em></dt>
+  <dd>Set the ImageBot service URL. A setting of “DEFAULT” means that the MIT server
+ (when UseProxy is true) or the provider’s default REST endpoint (when UseProxy is false)
+ will be used.</dd>
   <dt id="ImageBot.Size" class="number"><em>Size</em></dt>
-  <dd>Specifies the size of the generated image. Can be one of 256, 512, or 1024.</dd>
+  <dd>Specifies the size of the generated image (e.g., 256, 512, or 1024).
+ Note that modern models such as gpt-image-1 and dall-e-3 require at least 1024.</dd>
   <dt id="ImageBot.Token" class="text wo"><em>Token</em></dt>
-  <dd>The MIT Access token to use. MIT App Inventor will automatically fill this
- value in. You should not need to change it.</dd>
+  <dd>The MIT Access token to use when UseProxy is true. MIT App Inventor will automatically
+ fill this value in. You should not need to change it.</dd>
+  <dt id="ImageBot.UseProxy" class="boolean"><em>UseProxy</em></dt>
+  <dd>If true (default), requests are sent through the MIT ImageBot proxy server. If false, requests are sent directly to the configured Provider’s REST API using your ApiKey and optional custom ServiceURL.</dd>
 </dl>
 
 <h3 id="ImageBot-Events">Events</h3>
@@ -318,7 +332,7 @@
   <dt id="ImageBot.ImageCreated">ImageCreated(<em class="text">fileName</em>)</dt>
   <dd>The ImageCreated event will be run when the ImageBot successfully creates an image.</dd>
   <dt id="ImageBot.ImageEdited">ImageEdited(<em class="text">fileName</em>)</dt>
-  <dd>The ImageCreated event will be run when the ImageBot successfully edits an image.</dd>
+  <dd>The ImageEdited event will be run when the ImageBot successfully edits an image.</dd>
 </dl>
 
 <h3 id="ImageBot-Methods">Methods</h3>
