@@ -281,16 +281,13 @@ open class ImageBot: ProxiedComponent<ImageBot_token, ImageBot_request, ImageBot
         ErrorOccurred(kRequestError, "Unable to parse service URL")
         return
       }
-      let model = Model.isEmpty ? "gpt-image-1" : Model
-      var payload: [String: Any] = [
+      let model = Model.isEmpty ? "gpt-image-2" : Model
+      let payload: [String: Any] = [
         "model": model,
         "prompt": prompt,
         "size": directSize(model),
         "n": 1
       ]
-      if model.lowercased().hasPrefix("dall-e") {
-        payload["response_format"] = "b64_json"
-      }
       do {
         let body = try JSONSerialization.data(withJSONObject: payload)
         var headers = ["Content-Type": "application/json"]
@@ -319,15 +316,12 @@ open class ImageBot: ProxiedComponent<ImageBot_token, ImageBot_request, ImageBot
         ErrorOccurred(kRequestError, "Unable to parse service URL")
         return
       }
-      let model = Model.isEmpty ? "gpt-image-1" : Model
+      let model = Model.isEmpty ? "gpt-image-2" : Model
       let boundary = "Boundary-\(UUID().uuidString)"
       var body = Data()
       appendMultipartField("model", value: model, boundary: boundary, to: &body)
       appendMultipartField("prompt", value: prompt, boundary: boundary, to: &body)
       appendMultipartField("size", value: directSize(model), boundary: boundary, to: &body)
-      if model.lowercased().hasPrefix("dall-e") {
-        appendMultipartField("response_format", value: "b64_json", boundary: boundary, to: &body)
-      }
       appendMultipartFile("image", filename: "image.png", data: sourceData,
                           boundary: boundary, to: &body)
       if let maskData = maskData {
@@ -406,7 +400,7 @@ open class ImageBot: ProxiedComponent<ImageBot_token, ImageBot_request, ImageBot
   }
 
   private func directGeminiImage(_ prompt: String, sourceData: Data?, maskData: Data?, edit: Bool) {
-    let model = Model.isEmpty ? "gemini-2.5-flash-image" : Model
+    let model = Model.isEmpty ? "gemini-3.1-flash-image" : Model
     guard let endpoint = directGeminiGenerateURL(model: model) else {
       ErrorOccurred(kRequestError, "Unable to parse service URL")
       return

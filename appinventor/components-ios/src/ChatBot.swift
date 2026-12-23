@@ -401,7 +401,7 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
   }
 
   private func directGeminiConverse(_ message: String, imageData: Data?, requestEpoch: Int) {
-    let model = Model.isEmpty ? "gemini-2.5-flash" : Model
+    let model = Model.isEmpty ? "gemini-flash-lite-latest" : Model
     guard let endpoint = directGeminiGenerateURL(model: model) else {
       ErrorOccurred(kRequestError, "Unable to parse service URL")
       return
@@ -535,7 +535,12 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
     let candidates = json["candidates"] as? [[String: Any]]
     let content = candidates?.first?["content"] as? [String: Any]
     let parts = content?["parts"] as? [[String: Any]]
-    return parts?.compactMap { $0["text"] as? String }.joined() ?? ""
+    return parts?.compactMap { part -> String? in
+      if let isThought = part["thought"] as? Bool, isThought {
+        return nil
+      }
+      return part["text"] as? String
+    }.joined() ?? ""
   }
 
   private func openAIContent(_ message: String, imageData: Data?) -> Any {
@@ -568,7 +573,7 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
   private func directCreateImage(_ prompt: String) {
     switch directProvider {
     case "gemini", "google":
-      let model = Model.isEmpty ? "gemini-2.5-flash-image" : Model
+      let model = Model.isEmpty ? "gemini-3.1-flash-image" : Model
       guard let endpoint = directGeminiGenerateURL(model: model) else {
         ErrorOccurred(kRequestError, "Unable to parse service URL")
         return
@@ -608,16 +613,12 @@ open class ChatBot: ProxiedComponent<ChatBot_token, ChatBot_request, ChatBot_res
         ErrorOccurred(kRequestError, "Unable to parse service URL")
         return
       }
-      var payload: [String: Any] = [
-        "model": Model.isEmpty ? "gpt-image-1" : Model,
+      let payload: [String: Any] = [
+        "model": Model.isEmpty ? "gpt-image-2" : Model,
         "prompt": prompt,
         "size": "1024x1024",
         "n": 1
       ]
-      let model = payload["model"] as? String ?? ""
-      if model.lowercased().hasPrefix("dall-e") {
-        payload["response_format"] = "b64_json"
-      }
       directJSON(payload) { body in
         guard let body = body else { return }
         self.directRequest(urls.image, headers: self.directOpenAIHeaders(), body: body) {

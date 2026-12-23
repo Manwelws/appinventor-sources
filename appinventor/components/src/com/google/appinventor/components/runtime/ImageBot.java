@@ -43,7 +43,6 @@ import com.google.protobuf.ByteString;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,8 +52,8 @@ import org.json.JSONObject;
 /**
  * The ImageBot is a non-visible component that creates and edits images using generative AI.
  * By default, it communicates with the MIT ImageBot proxy server. Set UseProxy to false to
- * connect directly to OpenAI (e.g., gpt-image-1, dall-e-3), OpenAI-compatible servers, or
- * Google Gemini (e.g., gemini-2.5-flash-image) with your own API key and optional ServiceURL.
+ * connect directly to OpenAI (e.g., gpt-image-2), OpenAI-compatible servers, or
+ * Google Gemini (e.g., gemini-3.1-flash-image) with your own API key and optional ServiceURL.
  */
 @SimpleObject
 @DesignerComponent(
@@ -73,8 +72,8 @@ public class ImageBot extends AndroidNonvisibleComponent {
   public static final String LOG_TAG = ImageBot.class.getSimpleName();
 
   private static final String IMAGEBOT_SERVICE_URL = AppInventorFeatures.chatBotHost() + "image/v1";
-  private static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-1";
-  private static final String DEFAULT_GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image";
+  private static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-2";
+  private static final String DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 
   private String apiKey = "";
   private boolean invert = true;
@@ -139,7 +138,7 @@ public class ImageBot extends AndroidNonvisibleComponent {
 
   /**
    * Specifies the size of the generated image (e.g., 256, 512, or 1024).
-   * Note that modern models such as gpt-image-1 and dall-e-3 require at least 1024.
+   * Note that modern models such as gpt-image-2 require at least 1024.
    *
    * @param size the desired image size
    */
@@ -211,12 +210,12 @@ public class ImageBot extends AndroidNonvisibleComponent {
 
   /**
    * Specifies the model name to use when UseProxy is false (for example,
-   * "gpt-image-1", "dall-e-3", or "gemini-2.5-flash-image"). Leaving this blank
+   * "gpt-image-2" or "gemini-3.1-flash-image"). Leaving this blank
    * uses the provider's default model.
    */
   @SimpleProperty(category = PropertyCategory.BEHAVIOR,
       description = "The image model to use when UseProxy is false (for example, "
-          + "\"gpt-image-1\", \"dall-e-3\", or \"gemini-2.5-flash-image\"). Leaving this "
+          + "\"gpt-image-2\" or \"gemini-3.1-flash-image\"). Leaving this "
           + "blank uses the provider's default model.")
   public String Model() {
     return model;
@@ -225,7 +224,7 @@ public class ImageBot extends AndroidNonvisibleComponent {
   @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
       defaultValue = "")
   @SimpleProperty(description = "The image model to use when UseProxy is false (for example, "
-      + "\"gpt-image-1\", \"dall-e-3\", or \"gemini-2.5-flash-image\"). Leaving this "
+      + "\"gpt-image-2\" or \"gemini-3.1-flash-image\"). Leaving this "
       + "blank uses the provider's default model.",
       category = PropertyCategory.BEHAVIOR)
   public void Model(String model) {
@@ -514,9 +513,6 @@ public class ImageBot extends AndroidNonvisibleComponent {
       payload.put("prompt", prompt);
       payload.put("n", 1);
       payload.put("size", sizeStr);
-      if (activeModel.toLowerCase(Locale.US).startsWith("dall-e")) {
-        payload.put("response_format", "b64_json");
-      }
 
       Map<String, String> headers = GenerativeAiUtil.buildOpenAiHeaders(
           apiKey, "application/json");
@@ -540,13 +536,12 @@ public class ImageBot extends AndroidNonvisibleComponent {
           GenerativeAiUtil.DEFAULT_OPENAI_BASE_URL);
       String activeModel = !model.isEmpty() ? model : DEFAULT_OPENAI_IMAGE_MODEL;
       String sizeStr = GenerativeAiUtil.formatOpenAiImageSize(activeModel, size);
-      boolean includeResponseFormat = activeModel.toLowerCase(Locale.US).startsWith("dall-e");
 
       byte[] sourceBytes = GenerativeAiUtil.bitmapToPngBytes(source);
       byte[] maskBytes = mask != null ? GenerativeAiUtil.bitmapToPngBytes(mask) : null;
       String boundary = "----AppInventorImageBot" + UUID.randomUUID().toString().replace("-", "");
       byte[] body = GenerativeAiUtil.buildMultipartEditBody(boundary, activeModel, description,
-          sizeStr, includeResponseFormat, sourceBytes, maskBytes);
+          sizeStr, false, sourceBytes, maskBytes);
       Map<String, String> headers = GenerativeAiUtil.buildOpenAiHeaders(
           apiKey, "multipart/form-data; boundary=" + boundary);
 

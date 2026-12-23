@@ -54,7 +54,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -89,10 +88,10 @@ public class ChatBot extends AndroidNonvisibleComponent {
   private static final String CHATBOT_SERVICE_URL = AppInventorFeatures.chatBotHost() + "chat/v1";
   private static final String CHATBOT_API_URL = AppInventorFeatures.chatBotHost() + "model_list/v1";
   private static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
-  private static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-1";
+  private static final String DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-2";
   private static final String DEFAULT_OLLAMA_MODEL = "gemma3";
-  private static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-  private static final String DEFAULT_GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image";
+  private static final String DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest";
+  private static final String DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
   private static final String DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
   private static final int DEFAULT_ANTHROPIC_MAX_TOKENS = 4096;
   private static final int MAX_IMAGE_DIMENSION = 1024;
@@ -431,9 +430,6 @@ public class ChatBot extends AndroidNonvisibleComponent {
       payload.put("prompt", description);
       payload.put("n", 1);
       payload.put("size", "1024x1024");
-      if (activeModel.toLowerCase(Locale.US).startsWith("dall-e")) {
-        payload.put("response_format", "b64_json");
-      }
 
       Map<String, String> headers = GenerativeAiUtil.buildOpenAiHeaders(
           apiKey, "application/json");
@@ -526,12 +522,16 @@ public class ChatBot extends AndroidNonvisibleComponent {
               ErrorOccurred(responseCode, "Empty response from Gemini");
               return;
             }
-            JSONObject contentObj = candidates.getJSONObject(0).optJSONObject("content");
+            JSONObject candidate = candidates.getJSONObject(0);
+            JSONObject contentObj = candidate.optJSONObject("content");
             JSONArray parts = contentObj != null ? contentObj.optJSONArray("parts") : null;
             StringBuilder textBuilder = new StringBuilder();
             if (parts != null) {
               for (int i = 0; i < parts.length(); i++) {
                 JSONObject part = parts.getJSONObject(i);
+                if (part.optBoolean("thought", false)) {
+                  continue;
+                }
                 if (part.has("text") && !part.isNull("text")) {
                   textBuilder.append(part.getString("text"));
                 }
@@ -543,6 +543,10 @@ public class ChatBot extends AndroidNonvisibleComponent {
               saveChatBotImageAndNotify(answer, imageBytes);
             } else if (doImage) {
               GotResponseWithImage(answer, "");
+            } else if (answer.isEmpty()) {
+              String finishReason = candidate.optString("finishReason", "UNKNOWN");
+              ErrorOccurred(responseCode,
+                  "Model returned no text (finishReason: " + finishReason + ")");
             } else {
               appendHistoryTurnIfCurrent(requestEpoch, question, answer);
               GotResponse(answer);

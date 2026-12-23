@@ -295,8 +295,8 @@
 
 <p>The ImageBot is a non-visible component that creates and edits images using generative AI.
  By default, it communicates with the MIT ImageBot proxy server. Set UseProxy to false to
- connect directly to OpenAI (e.g., gpt-image-1, dall-e-3), OpenAI-compatible servers, or
- Google Gemini (e.g., gemini-2.5-flash-image) with your own API key and optional ServiceURL.</p>
+ connect directly to OpenAI (e.g., gpt-image-2), OpenAI-compatible servers, or
+ Google Gemini (e.g., gemini-3.1-flash-image) with your own API key and optional ServiceURL.</p>
 
 <h3 id="ImageBot-Properties">Properties</h3>
 
@@ -306,7 +306,7 @@
   <dt id="ImageBot.InvertMask" class="boolean"><em>InvertMask</em></dt>
   <dd>Specifies whether the mask used for editing should have its alpha channel inverted.</dd>
   <dt id="ImageBot.Model" class="text"><em>Model</em></dt>
-  <dd>The image model to use when UseProxy is false (for example, “gpt-image-1”, “dall-e-3”, or “gemini-2.5-flash-image”). Leaving this blank uses the provider’s default model.</dd>
+  <dd>The image model to use when UseProxy is false (for example, “gpt-image-2” or “gemini-3.1-flash-image”). Leaving this blank uses the provider’s default model.</dd>
   <dt id="ImageBot.Provider" class="text"><em>Provider</em></dt>
   <dd>The image generation provider to use when UseProxy is false (for example, “openai” or “gemini”).</dd>
   <dt id="ImageBot.ServiceURL" class="text"><em>ServiceURL</em></dt>
@@ -315,7 +315,7 @@
  will be used.</dd>
   <dt id="ImageBot.Size" class="number"><em>Size</em></dt>
   <dd>Specifies the size of the generated image (e.g., 256, 512, or 1024).
- Note that modern models such as gpt-image-1 and dall-e-3 require at least 1024.</dd>
+ Note that modern models such as gpt-image-2 require at least 1024.</dd>
   <dt id="ImageBot.Token" class="text wo"><em>Token</em></dt>
   <dd>The MIT Access token to use when UseProxy is true. MIT App Inventor will automatically
  fill this value in. You should not need to change it.</dd>

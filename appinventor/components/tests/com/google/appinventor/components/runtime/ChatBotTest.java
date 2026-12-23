@@ -183,9 +183,19 @@ public class ChatBotTest extends RobolectricTestBase {
           sendJson(exchange, 200, resp);
         } else {
           String resp = "{\"candidates\":[{\"content\":{\"parts\":["
+              + "{\"text\":\"internal thought\",\"thought\":true},"
               + "{\"text\":\"Hello from Gemini\"}]}}]}";
           sendJson(exchange, 200, resp);
         }
+      }
+    });
+
+    server.createContext("/v1beta-empty/models", new HttpHandler() {
+      @Override
+      public void handle(HttpExchange exchange) throws IOException {
+        String resp = "{\"candidates\":[{\"content\":{\"role\":\"model\"},"
+            + "\"finishReason\":\"MAX_TOKENS\"}]}";
+        sendJson(exchange, 200, resp);
       }
     });
 
@@ -329,7 +339,7 @@ public class ChatBotTest extends RobolectricTestBase {
     chatBot.CreateImage("A cat");
     runAllAsynchronousCommandsAndEvents();
     assertEquals("/v1/images/generations", recordedPaths.get(0));
-    assertEquals("gpt-image-1", recordedBodies.get(0).getString("model"));
+    assertEquals("gpt-image-2", recordedBodies.get(0).getString("model"));
     assertFalse(recordedBodies.get(0).has("response_format"));
 
     ShadowEventDispatcher.clearEvents();
@@ -358,13 +368,13 @@ public class ChatBotTest extends RobolectricTestBase {
     runAllAsynchronousCommandsAndEvents();
     ShadowEventDispatcher.assertEventFired(chatBot, "GotResponse", "Hello from Gemini");
     assertEquals("gem-key", lastGeminiKeyHeader.get());
-    assertEquals("/v1beta/models/gemini-2.5-flash:generateContent", recordedPaths.get(0));
+    assertEquals("/v1beta/models/gemini-flash-lite-latest:generateContent", recordedPaths.get(0));
     assertEquals(512, recordedBodies.get(0).getJSONObject("generationConfig")
         .getInt("maxOutputTokens"));
 
     chatBot.CreateImage("A sunset");
     runAllAsynchronousCommandsAndEvents();
-    assertEquals("/v1beta/models/gemini-2.5-flash-image:generateContent", recordedPaths.get(1));
+    assertEquals("/v1beta/models/gemini-3.1-flash-image:generateContent", recordedPaths.get(1));
 
     ShadowEventDispatcher.clearEvents();
     chatBot.GetModels();
@@ -453,5 +463,19 @@ public class ChatBotTest extends RobolectricTestBase {
 
     ShadowEventDispatcher.assertEventFired(chatBot, "GotResponse", "Hello from Gemini");
     assertEquals("/v1beta/models/custom-model:generateContent", recordedPaths.get(0));
+  }
+
+  @Test
+  public void testDirectGeminiEmptyMaxTokensReportsError() {
+    chatBot.UseProxy(false);
+    chatBot.Provider("gemini");
+    chatBot.ApiKey("gem-key");
+    chatBot.ServiceURL(baseUrl + "/v1beta-empty");
+
+    chatBot.Converse("Exhaust tokens");
+    runAllAsynchronousCommandsAndEvents();
+
+    ShadowEventDispatcher.assertEventFired(chatBot, "ErrorOccurred", 200,
+        "Model returned no text (finishReason: MAX_TOKENS)");
   }
 }

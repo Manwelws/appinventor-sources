@@ -216,13 +216,13 @@ public class ImageBotTest extends RobolectricTestBase {
     assertEquals("Bearer sk-img", lastAuthHeader.get());
     assertEquals("/v1/images/generations", recordedPaths.get(0));
     JSONObject req = recordedBodies.get(0);
-    assertEquals("gpt-image-1", req.getString("model"));
+    assertEquals("gpt-image-2", req.getString("model"));
     assertEquals("1024x1024", req.getString("size"));
     assertFalse(req.has("response_format"));
   }
 
   @Test
-  public void testDirectOpenAiCreateImageDallE2KeepsSizeAndResponseFormat() throws Exception {
+  public void testDirectOpenAiCreateImageDallE2KeepsSizeAndOmitsResponseFormat() throws Exception {
     imageBot.UseProxy(false);
     imageBot.Provider("openai");
     imageBot.Model("dall-e-2");
@@ -235,7 +235,7 @@ public class ImageBotTest extends RobolectricTestBase {
     JSONObject req = recordedBodies.get(0);
     assertEquals("dall-e-2", req.getString("model"));
     assertEquals("256x256", req.getString("size"));
-    assertEquals("b64_json", req.getString("response_format"));
+    assertFalse(req.has("response_format"));
   }
 
   @Test
@@ -282,7 +282,7 @@ public class ImageBotTest extends RobolectricTestBase {
     runAllAsynchronousCommandsAndEvents();
 
     assertEquals("gem-img-key", lastGeminiKeyHeader.get());
-    assertEquals("/v1beta/models/gemini-2.5-flash-image:generateContent", recordedPaths.get(0));
+    assertEquals("/v1beta/models/gemini-3.1-flash-image:generateContent", recordedPaths.get(0));
     assertTrue(recordedBodies.get(0).getJSONObject("generationConfig")
         .has("responseModalities"));
   }

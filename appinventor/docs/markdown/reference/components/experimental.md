@@ -201,8 +201,8 @@ The Firebase component communicates with a Web service to store
 
 The ImageBot is a non-visible component that creates and edits images using generative AI.
  By default, it communicates with the MIT ImageBot proxy server. Set UseProxy to false to
- connect directly to OpenAI (e.g., gpt-image-1, dall-e-3), OpenAI-compatible servers, or
- Google Gemini (e.g., gemini-2.5-flash-image) with your own API key and optional ServiceURL.
+ connect directly to OpenAI (e.g., gpt-image-2), OpenAI-compatible servers, or
+ Google Gemini (e.g., gemini-3.1-flash-image) with your own API key and optional ServiceURL.
 
 
 
@@ -217,7 +217,7 @@ The ImageBot is a non-visible component that creates and edits images using gene
 : Specifies whether the mask used for editing should have its alpha channel inverted.
 
 {:id="ImageBot.Model" .text} *Model*
-: The image model to use when UseProxy is false (for example, "gpt-image-1", "dall-e-3", or "gemini-2.5-flash-image"). Leaving this blank uses the provider's default model.
+: The image model to use when UseProxy is false (for example, "gpt-image-2" or "gemini-3.1-flash-image"). Leaving this blank uses the provider's default model.
 
 {:id="ImageBot.Provider" .text} *Provider*
 : The image generation provider to use when UseProxy is false (for example, "openai" or "gemini").
@@ -229,7 +229,7 @@ The ImageBot is a non-visible component that creates and edits images using gene
 
 {:id="ImageBot.Size" .number} *Size*
 : Specifies the size of the generated image (e.g., 256, 512, or 1024).
- Note that modern models such as gpt-image-1 and dall-e-3 require at least 1024.
+ Note that modern models such as gpt-image-2 require at least 1024.
 
 {:id="ImageBot.Token" .text .wo} *Token*
 : The MIT Access token to use when UseProxy is true. MIT App Inventor will automatically
