@@ -956,6 +956,10 @@ public final class YoungAndroidFormUpgrader {
       // The GetModels and GetProviders methods with GotModels and GotProviders events were added
       srcCompVersion = 6;
     }
+    if (srcCompVersion < 7) {
+      // The UseProxy and MaxTokens properties were added.
+      srcCompVersion = 7;
+    }
     return srcCompVersion;
   }
 
@@ -1429,6 +1433,10 @@ public final class YoungAndroidFormUpgrader {
     if (srcCompVersion < 2) {
       // The ApiKey property was made visible in the designer.
       srcCompVersion = 2;
+    }
+    if (srcCompVersion < 3) {
+      // The ServiceURL, Provider, Model, and UseProxy properties and ApiKey getter were added.
+      srcCompVersion = 3;
     }
     return srcCompVersion;
   }

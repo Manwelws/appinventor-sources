@@ -8,14 +8,17 @@ package com.google.appinventor.components.runtime.util;
 import android.util.Log;
 import com.google.appinventor.components.runtime.errors.YailRuntimeError;
 import java.io.ByteArrayInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLConnection;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
@@ -29,6 +32,8 @@ public class HttpUtil {
 
   private static final String LOG_TAG = "HttpUtil";
   private static final boolean DEBUG = false;
+  private static final int CONNECT_TIMEOUT_MS = 30000;
+  private static final int READ_TIMEOUT_MS = 120000;
 
   private static final String COMODO_ROOT =
       "-----BEGIN CERTIFICATE-----\n" +
@@ -247,71 +252,166 @@ public class HttpUtil {
     }
   }
 
+  /**
+   * Perform an HTTP/HTTPS GET request.
+   *
+   * @param tag log tag
+   * @param serviceUrl target URL
+   * @param callback callback invoked with the response or error
+   */
   public static void get(String tag, String serviceUrl, HttpCallback callback) {
-    HttpsURLConnection connection = null;
-    ensureSslSockFactory();
+    get(tag, serviceUrl, null, callback);
+  }
+
+  /**
+   * Perform an HTTP/HTTPS GET request with optional custom headers.
+   *
+   * @param tag log tag
+   * @param serviceUrl target URL
+   * @param headers optional request headers
+   * @param callback callback invoked with the response or error
+   */
+  public static void get(String tag, String serviceUrl, Map<String, String> headers,
+      HttpCallback callback) {
+    HttpURLConnection connection = null;
     int responseCode = -1;   // A reasonable default
     try {
       URL url = new URL(serviceUrl);
-      connection = (HttpsURLConnection) url.openConnection();
-      if (connection != null) {
-        try {
-          connection.setSSLSocketFactory(sslSockFactory);
-          connection.setRequestMethod("GET");
-          responseCode = connection.getResponseCode();
+      URLConnection rawConn = url.openConnection();
+      if (!(rawConn instanceof HttpURLConnection)) {
+        if (callback != null) {
+          callback.onResponse(responseCode, null,
+              "Unsupported URL scheme: " + url.getProtocol());
+        }
+        return;
+      }
+      connection = (HttpURLConnection) rawConn;
+      try {
+        configureConnection(connection, "GET", headers);
+        responseCode = connection.getResponseCode();
+        boolean success = (responseCode >= 200 && responseCode < 300);
+        if (success) {
           byte[] body = IOUtils.readStream(connection.getInputStream());
           if (callback != null) {
             callback.onResponse(responseCode, body, null);
           }
-        } finally {
-          connection.disconnect();
+        } else {
+          String errorText = readErrorMessage(connection, responseCode);
+          if (callback != null) {
+            callback.onResponse(responseCode, null, errorText);
+          }
         }
-      }
-    } catch (FileNotFoundException e) {
-      if (connection != null) {
-        String returnText;
-        try {
-          returnText = getResponseContent(connection, true);
-        } catch (IOException e1) {
-          returnText = "Error Fetching from ChatBot";
-        }
-        callback.onResponse(responseCode, null, returnText);
+      } finally {
+        connection.disconnect();
       }
     } catch (IOException e) {
-      callback.onResponse(responseCode, null, "Error talking to ChatBot proxy: " + e.toString());
+      if (callback != null) {
+        callback.onResponse(responseCode, null, "Error talking to service: " + e.toString());
+      }
     }
   }
 
+  /**
+   * Perform an HTTP/HTTPS POST request.
+   *
+   * @param tag log tag
+   * @param serviceUrl target URL
+   * @param content request body bytes
+   * @param callback callback invoked with the response or error
+   */
   public static void post(String tag, String serviceUrl, byte[] content, HttpCallback callback) {
-    HttpsURLConnection connection = null;
-    ensureSslSockFactory();
+    post(tag, serviceUrl, content, null, callback);
+  }
+
+  /**
+   * Perform an HTTP/HTTPS POST request with optional custom headers.
+   *
+   * @param tag log tag
+   * @param serviceUrl target URL
+   * @param content request body bytes
+   * @param headers optional request headers
+   * @param callback callback invoked with the response or error
+   */
+  public static void post(String tag, String serviceUrl, byte[] content,
+      Map<String, String> headers, HttpCallback callback) {
+    HttpURLConnection connection = null;
     int responseCode = -1;   // A reasonable default
     try {
       URL url = new URL(serviceUrl);
-      connection = (HttpsURLConnection) url.openConnection();
-      if (connection != null) {
-        try {
-          connection.setSSLSocketFactory(sslSockFactory);
-          connection.setRequestMethod("POST");
-          connection.setDoOutput(true);
+      URLConnection rawConn = url.openConnection();
+      if (!(rawConn instanceof HttpURLConnection)) {
+        if (callback != null) {
+          callback.onResponse(responseCode, null,
+              "Unsupported URL scheme: " + url.getProtocol());
+        }
+        return;
+      }
+      connection = (HttpURLConnection) rawConn;
+      try {
+        configureConnection(connection, "POST", headers);
+        connection.setDoOutput(true);
+        if (content != null && content.length > 0) {
           connection.getOutputStream().write(content);
-          responseCode = connection.getResponseCode();
-          boolean success = (responseCode == 200);
+        }
+        responseCode = connection.getResponseCode();
+        boolean success = (responseCode >= 200 && responseCode < 300);
+        if (success) {
           byte[] body = IOUtils.readStream(connection.getInputStream());
           if (callback != null) {
-            if (success) {
-              callback.onResponse(responseCode, body, null);
-            } else {
-              callback.onResponse(responseCode, null, getResponseContent(connection, true));
-            }
+            callback.onResponse(responseCode, body, null);
           }
-        } finally {
-          connection.disconnect();
+        } else {
+          String errorText = readErrorMessage(connection, responseCode);
+          if (callback != null) {
+            callback.onResponse(responseCode, null, errorText);
+          }
         }
+      } finally {
+        connection.disconnect();
       }
     } catch (IOException e) {
-      callback.onResponse(-1, null, e.toString());
+      if (callback != null) {
+        callback.onResponse(responseCode, null, e.toString());
+      }
     }
+  }
+
+  private static void configureConnection(HttpURLConnection connection, String method,
+      Map<String, String> headers) throws IOException {
+    if (connection instanceof HttpsURLConnection) {
+      ensureSslSockFactory();
+      ((HttpsURLConnection) connection).setSSLSocketFactory(sslSockFactory);
+    }
+    connection.setRequestMethod(method);
+    connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+    connection.setReadTimeout(READ_TIMEOUT_MS);
+    if (headers != null) {
+      for (Map.Entry<String, String> entry : headers.entrySet()) {
+        if (entry.getKey() != null && entry.getValue() != null) {
+          connection.setRequestProperty(entry.getKey(), entry.getValue());
+        }
+      }
+    }
+  }
+
+  private static String readErrorMessage(HttpURLConnection connection, int responseCode) {
+    try {
+      String content = getResponseContent(connection, true);
+      if (content != null && !content.isEmpty()) {
+        return content;
+      }
+    } catch (IOException e) {
+      Log.w(LOG_TAG, "Unable to read error stream", e);
+    }
+    try {
+      String msg = connection.getResponseMessage();
+      if (msg != null && !msg.isEmpty()) {
+        return msg;
+      }
+    } catch (IOException e) {
+      Log.w(LOG_TAG, "Unable to read response message", e);
+    }
+    return "HTTP error " + responseCode;
   }
 
   /**
@@ -320,21 +420,21 @@ public class HttpUtil {
    * @return the contents of the stream
    * @throws IOException if it cannot read from the http connection
    */
-  private static String getResponseContent(HttpsURLConnection connection, boolean error) throws IOException {
+  private static String getResponseContent(HttpURLConnection connection, boolean error)
+      throws IOException {
     // Use the content encoding to convert bytes to characters.
     String encoding = connection.getContentEncoding();
     if (encoding == null) {
       encoding = "UTF-8";
     }
-    InputStreamReader reader;
-    if (error) {
-      reader = new InputStreamReader(connection.getErrorStream(), encoding);
-    } else {
-      reader = new InputStreamReader(connection.getInputStream(), encoding);
+    InputStream stream = error ? connection.getErrorStream() : connection.getInputStream();
+    if (stream == null) {
+      return "";
     }
+    InputStreamReader reader = new InputStreamReader(stream, encoding);
     try {
       int contentLength = connection.getContentLength();
-      StringBuilder sb = (contentLength != -1)
+      StringBuilder sb = (contentLength > 0)
           ? new StringBuilder(contentLength)
           : new StringBuilder();
       char[] buf = new char[1024];

@@ -5,90 +5,115 @@
 
 package com.google.appinventor.client.editor.youngandroid.properties;
 
-// import static com.google.appinventor.client.Ode.MESSAGES;
-import static com.google.appinventor.client.utils.Promise.reject;
-import static com.google.appinventor.client.utils.Promise.rejectWithReason;
-import static com.google.appinventor.client.utils.Promise.resolve;
-
-import com.google.appinventor.client.Ode;
 import com.google.appinventor.client.utils.Promise;
-import com.google.appinventor.client.utils.Promise.RejectCallback;
-import com.google.appinventor.client.utils.Promise.ResolveCallback;
 
 import com.google.appinventor.client.widgets.properties.ChoicePropertyEditor;
 
 import com.google.appinventor.common.version.AppInventorFeatures;
 
-import com.google.gwt.json.client.JSONArray;
-import com.google.gwt.json.client.JSONObject;
-import com.google.gwt.json.client.JSONParser;
 import com.google.gwt.http.client.Request;
 import com.google.gwt.http.client.RequestBuilder;
 import com.google.gwt.http.client.RequestCallback;
 import com.google.gwt.http.client.RequestException;
 import com.google.gwt.http.client.Response;
-
-import com.google.gwt.user.client.Window;
+import com.google.gwt.json.client.JSONArray;
+import com.google.gwt.json.client.JSONParser;
+import com.google.gwt.json.client.JSONValue;
 
 import java.io.IOException;
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
-import java.util.logging.Logger;
 
 /**
  * Property editor for chatbot provider property
  *
  */
 public class YoungAndroidChatbotProviderPropertyEditor extends ChoicePropertyEditor {
-  private static final Logger LOG = Logger.getLogger(YoungAndroidChatbotProviderPropertyEditor.class.getName());
+  private static final Promise<Choice[]> choicePromise =
+      new Promise<Choice[]>((resolve, reject) -> {
+        String url = AppInventorFeatures.chatBotHost() + "model_list/v1";
+        RequestBuilder builder = new RequestBuilder(RequestBuilder.GET, url);
 
-  private static final Promise<Choice[]> choicePromise = new Promise<Choice[]>((resolve, reject) -> {
-      String url = AppInventorFeatures.chatBotHost() + "model_list/v1";
-      RequestBuilder builder = new RequestBuilder(RequestBuilder.GET, url);
-
-      try {
-        Request response = builder.sendRequest(null, new RequestCallback() {
-          @Override
-          public void onError(Request request, Throwable exception) {
-            reject.apply(new Promise.WrappedException(exception));
+        try {
+          String choiceString = getChatProxyInfo("provider");
+          if (choiceString != null && !choiceString.isEmpty()) {
+            resolve.apply(parseProviderChoices(choiceString));
+            return;
           }
-
-          @Override
-          public void onResponseReceived(Request request, Response response) {
-            try {
-              int statusCode = response.getStatusCode();
-              if (statusCode != Response.SC_OK) {
-                reject.apply(new Promise.WrappedException(new IOException("Bad Response Code " + statusCode)));
-                return;
-              }
-              String choiceInfo = response.getText();
-              setChatProxInfo(choiceInfo);
-              String choiceString = getChatProxyInfo("provider");
-              JSONArray providerArray = JSONParser.parse(choiceString).isArray();
-              Choice[] values = new Choice[providerArray.size()];
-              for (int i = 0; i < providerArray.size(); i++) {
-                String value = providerArray.get(i).isString().stringValue();
-                values[i] = new Choice(value, value);
-              }
-              resolve.apply(values);
-            } catch (Exception e) {
-              reject.apply(new Promise.WrappedException(e));
+          builder.sendRequest(null, new RequestCallback() {
+            @Override
+            public void onError(Request request, Throwable exception) {
+              reject.apply(new Promise.WrappedException(exception));
             }
-          }
-        });
-      } catch (RequestException e) {
-        reject.apply(new Promise.WrappedException(e));
-      }
-    });
+
+            @Override
+            public void onResponseReceived(Request request, Response response) {
+              try {
+                int statusCode = response.getStatusCode();
+                if (statusCode != Response.SC_OK) {
+                  reject.apply(new Promise.WrappedException(
+                      new IOException("Bad Response Code " + statusCode)));
+                  return;
+                }
+                String choiceInfo = response.getText();
+                setChatProxInfo(choiceInfo);
+                String choiceString = getChatProxyInfo("provider");
+                resolve.apply(parseProviderChoices(choiceString));
+              } catch (Exception e) {
+                reject.apply(new Promise.WrappedException(e));
+              }
+            }
+          });
+        } catch (RequestException e) {
+          reject.apply(new Promise.WrappedException(e));
+        }
+      });
 
   public YoungAndroidChatbotProviderPropertyEditor() {
     super(choicePromise);
   }
 
+  private static final List<String> DIRECT_PROVIDERS =
+      Arrays.asList("openai", "gemini", "anthropic", "ollama");
+
+  private static Choice[] parseProviderChoices(String choiceString) {
+    Set<String> providerNames = new LinkedHashSet<String>();
+    if (choiceString != null && !choiceString.isEmpty()) {
+      try {
+        JSONArray providerArray =
+            JSONParser.parseStrict(choiceString).isArray();
+        if (providerArray != null) {
+          for (int i = 0; i < providerArray.size(); i++) {
+            JSONValue item = providerArray.get(i);
+            if (item != null && item.isString() != null) {
+              String value = item.isString().stringValue();
+              if (!value.isEmpty()) {
+                providerNames.add(value);
+              }
+            }
+          }
+        }
+      } catch (Exception e) {
+        // Fall through to ensure direct-API providers are still selectable.
+      }
+    }
+    providerNames.addAll(DIRECT_PROVIDERS);
+    ArrayList<Choice> choices = new ArrayList<Choice>(providerNames.size());
+    for (String name : providerNames) {
+      choices.add(new Choice(name, name));
+    }
+    return choices.toArray(new Choice[choices.size()]);
+  }
+
   private static native String getChatProxyInfo(String item) /*-{
-    if (top.chatproxyinfo) {
+    if (top.chatproxyinfo && top.chatproxyinfo[item] !== undefined
+        && top.chatproxyinfo[item] !== null) {
       return JSON.stringify(top.chatproxyinfo[item]);
     }
+    return null;
   }-*/;
 
   private static native void setChatProxInfo(String info) /*-{

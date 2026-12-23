@@ -646,7 +646,10 @@ public class YaVersion {
   // - BLOCKS_LANGUAGE_VERSION was incremented to 40.
   // For YOUNG_ANDROID_VERSION 240:
   // - BLOCKS_LANGUAGE_VERSION was incremented to 41.
-  public static final int YOUNG_ANDROID_VERSION = 240;
+  // For YOUNG_ANDROID_VERSION 241:
+  // - CHATBOT_COMPONENT_VERSION was incremented to 7.
+  // - IMAGEBOT_COMPONENT_VERSION was incremented to 3.
+  public static final int YOUNG_ANDROID_VERSION = 241;
 
   // ............................... Blocks Language Version Number ...............................
 
@@ -971,7 +974,9 @@ public class YaVersion {
   // API.
   // For CHATBOT_COMPONENT_VERSION 6:
   // - Added GetModels and GetProviders methods with GotModels and GotProviders events
-  public static final int CHATBOT_COMPONENT_VERSION = 6;
+  // For CHATBOT_COMPONENT_VERSION 7:
+  // - Added UseProxy and MaxTokens properties for direct REST API support
+  public static final int CHATBOT_COMPONENT_VERSION = 7;
 
   // For CHECKBOX_COMPONENT_VERSION 2:
   // - The Value property was renamed to Checked.
@@ -1186,7 +1191,9 @@ public class YaVersion {
 
   // For IMAGEBOT_COMPONENT_VERSION 2:
   // - The ApiKey property was made available in the designer
-  public static final int IMAGEBOT_COMPONENT_VERSION = 2;
+  // For IMAGEBOT_COMPONENT_VERSION 3:
+  // - Added ServiceURL, Provider, Model, UseProxy properties and ApiKey getter
+  public static final int IMAGEBOT_COMPONENT_VERSION = 3;
 
   // For IMAGEPICKER_COMPONENT_VERSION 2:
   // - The Alignment property was renamed to TextAlignment.

@@ -53,7 +53,18 @@ AI.Yail.forBlock['helpers_providermodel'] = function(block, generator) {
     return [AI.Yail.quote_(''), AI.Yail.ORDER_ATOMIC];
   }
   var fielddisplayvalue = field.getValue();
-  var fieldvalue = top.chatproxyinfo['model'][fielddisplayvalue];
+  if (fielddisplayvalue === undefined || fielddisplayvalue === null) {
+    return [AI.Yail.quote_(''), AI.Yail.ORDER_ATOMIC];
+  }
+  var fieldvalue = fielddisplayvalue;
+  if (top.chatproxyinfo && top.chatproxyinfo['model'] &&
+      Object.prototype.hasOwnProperty.call(
+          top.chatproxyinfo['model'], fielddisplayvalue)) {
+    var mappedValue = top.chatproxyinfo['model'][fielddisplayvalue];
+    if (mappedValue !== undefined && mappedValue !== null) {
+      fieldvalue = mappedValue;
+    }
+  }
   return [AI.Yail.quote_(fieldvalue), AI.Yail.ORDER_ATOMIC];
 };
 

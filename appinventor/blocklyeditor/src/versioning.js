@@ -1910,6 +1910,8 @@ Blockly.Versioning.AllUpgradeMaps =
     5: "noUpgrade",
     // Added GetModels and GetProviders methods with GotModels and GotProviders events
     6: "noUpgrade",
+    // Added UseProxy and MaxTokens properties
+    7: "noUpgrade",
   }, // End ChatBot upgraders
 
   "CheckBox": {
@@ -2190,6 +2192,9 @@ Blockly.Versioning.AllUpgradeMaps =
 
     // The ApiKey property was made visible in the designer
     2: "noUpgrade",
+
+    // Added ServiceURL, Provider, Model, UseProxy properties and ApiKey getter
+    3: "noUpgrade",
   },  // End ImageBot upgraders
 
   "ImagePicker": {

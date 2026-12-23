@@ -15,8 +15,10 @@ Table of Contents:
 ## ChatBot  {#ChatBot}
 
 The ChatBot component is a non-visible component for chatting with an AI
- chatbot. This version uses a proxy run by MIT that in turn uses the ChatGPT
- generative large language model.
+ chatbot. By default, it communicates with a proxy run by MIT that supports
+ multiple LLM providers. Set UseProxy to false to connect directly to OpenAI,
+ OpenAI-compatible endpoints, Google Gemini, Anthropic Claude, or Ollama using
+ your own API key and/or custom ServiceURL.
 
 
 
@@ -25,29 +27,34 @@ The ChatBot component is a non-visible component for chatting with an AI
 {:.properties}
 
 {:id="ChatBot.ApiKey" .text} *ApiKey*
-: An ApiKey for ChatGPT. User supplied. If provided, we will use it instead of the
- API key embedded in the chat proxy service.
+: A provider API key supplied by the user. When UseProxy is true, if provided it
+ is forwarded instead of the key embedded in the proxy server. When UseProxy is
+ false, it is used directly to authenticate with the selected provider.
+ Consider storing your key using the Obfuscated Text block when packaging apps.
 
- Note: We do not provide this as a DesignerProperty, it should be stored using the
- blocks, preferably using the Obfuscated Text block to provide some protection
- (not perfect protection) of the key embedded in a packaged app.
+{:id="ChatBot.MaxTokens" .number} *MaxTokens*
+: Maximum number of output tokens to generate when UseProxy is false. Set to 0 to use the provider's default limit.
 
 {:id="ChatBot.Model" .text} *Model*
-: Set the name of the model to use. See https://appinv.us/chatbot for the current list of supported models. Leaving this blank will result in the default model set by the provider being used
+: Set the name of the model to use. See https://appinv.us/chatbot for the current list of supported proxy models, or specify any model supported by your direct provider when UseProxy is false. Leaving this blank uses the provider's default model.
 
 {:id="ChatBot.Provider" .text} *Provider*
-: Set the name of the provider to use. See https://appinv.us/chatbot for the current list of supported providers.
+: Set the name of the provider to use. See https://appinv.us/chatbot for supported MIT proxy providers, or use "openai", "gemini", "anthropic", or "ollama" when UseProxy is false.
 
 {:id="ChatBot.ServiceURL" .text} *ServiceURL*
 : Set the ChatBot service URL. A setting of "DEFAULT" means that the
- MIT server will be used.
+ MIT server (when UseProxy is true) or the provider's default API endpoint
+ (when UseProxy is false) will be used.
 
 {:id="ChatBot.System" .text} *System*
-: The "System" value given to ChatGPT. It is used to set the tone of a conversation. For example: "You are a funny person."
+: The "System" prompt given to the AI model. It is used to set the tone or instructions for a conversation. For example: "You are a funny person."
 
 {:id="ChatBot.Token" .text .wo} *Token*
 : The MIT Access token to use. MIT App Inventor will automatically fill this
- value in. You should not need to change it.
+ value in. You should not need to change it. Not required when UseProxy is false.
+
+{:id="ChatBot.UseProxy" .boolean} *UseProxy*
+: If true (default), requests are sent through the MIT ChatBot proxy server. If false, requests are sent directly to the configured Provider's REST API using your ApiKey and optional custom ServiceURL.
 
 ### Events  {#ChatBot-Events}
 
@@ -55,9 +62,8 @@ The ChatBot component is a non-visible component for chatting with an AI
 
 {:id="ChatBot.ErrorOccurred"} ErrorOccurred(*responseCode*{:.number},*responseText*{:.text})
 : The ErrorOccurred event will be run when an error occurs during
- processing, such as if your you are over usage quota, or some
- other error signaled by ChatGPT or PaLM. See
- https://appinv.us/chatbot for current information.
+ processing, such as if you are over usage quota, or an error is
+ returned by the AI provider or proxy server.
 
 {:id="ChatBot.GotModels"} GotModels(*models*{:.list})
 : Event fired when models list is fetched.
@@ -69,7 +75,7 @@ The ChatBot component is a non-visible component for chatting with an AI
 : Event indicating that a request has finished and has returned data (output from ChatBot).
 
 {:id="ChatBot.GotResponseWithImage"} GotResponseWithImage(*responseText*{:.text},*fileName*{:.text})
-: Event indicating that we have received a response from the chatbot proxy which
+: Event indicating that we have received a response from the chatbot which
  includes an Image and possibly text to go with it.
 
 ### Methods  {#ChatBot-Methods}
@@ -77,13 +83,13 @@ The ChatBot component is a non-visible component for chatting with an AI
 {:.methods}
 
 {:id="ChatBot.Converse" class="method"} <i/> Converse(*question*{:.text})
-: Ask a question of the Chat Bot. Successive calls will remember information from earlier in the conversation. Use the "ResetConversation" function to reset for a new conversation.
+: Ask a question of the ChatBot.
 
 {:id="ChatBot.ConverseWithImage" class="method"} <i/> ConverseWithImage(*question*{:.text},*source*{:.any})
-: Ask a question of the Chat Bot using an Image. Successive calls will remember information from earlier in the conversation. Use the "ResetConversation" function to reset for a new conversation.
+: Ask a question of the ChatBot with an accompanying image.
 
 {:id="ChatBot.CreateImage" class="method"} <i/> CreateImage(*description*{:.text})
-: Create an Image. Note: Only Gemini is currently supported. Do not specify a model in order to get the most up-to-date model to use.
+: Create an image from a text description.
 
 {:id="ChatBot.GetModels" class="method"} <i/> GetModels()
 : Get the list of available models.
@@ -92,7 +98,7 @@ The ChatBot component is a non-visible component for chatting with an AI
 : Get the list of available providers.
 
 {:id="ChatBot.ResetConversation" class="method"} <i/> ResetConversation()
-: Reset the current conversation, Chat bot will forget any previous conversation when responding in the future.
+: Reset the current conversation so the ChatBot forgets previous turns.
 
 ## FirebaseDB  {#FirebaseDB}
 
@@ -193,8 +199,10 @@ The Firebase component communicates with a Web service to store
 
 ## ImageBot  {#ImageBot}
 
-The ImageBot is a non-visible component that uses DALL-E 2 to create and edit images. You must
- supply your own OpenAI API key for this component by setting its ApiKey property in the blocks.
+The ImageBot is a non-visible component that creates and edits images using generative AI.
+ By default, it communicates with the MIT ImageBot proxy server. Set UseProxy to false to
+ connect directly to OpenAI (e.g., gpt-image-1, dall-e-3), OpenAI-compatible servers, or
+ Google Gemini (e.g., gemini-2.5-flash-image) with your own API key and optional ServiceURL.
 
 
 
@@ -202,18 +210,33 @@ The ImageBot is a non-visible component that uses DALL-E 2 to create and edit im
 
 {:.properties}
 
-{:id="ImageBot.ApiKey" .text .wo} *ApiKey*
-: Specifies the ApiKey used to authenticate with the ImageBot.
+{:id="ImageBot.ApiKey" .text} *ApiKey*
+: Specifies the ApiKey used to authenticate with the ImageBot provider.
 
 {:id="ImageBot.InvertMask" .boolean} *InvertMask*
 : Specifies whether the mask used for editing should have its alpha channel inverted.
 
+{:id="ImageBot.Model" .text} *Model*
+: The image model to use when UseProxy is false (for example, "gpt-image-1", "dall-e-3", or "gemini-2.5-flash-image"). Leaving this blank uses the provider's default model.
+
+{:id="ImageBot.Provider" .text} *Provider*
+: The image generation provider to use when UseProxy is false (for example, "openai" or "gemini").
+
+{:id="ImageBot.ServiceURL" .text} *ServiceURL*
+: Set the ImageBot service URL. A setting of "DEFAULT" means that the MIT server
+ (when UseProxy is true) or the provider's default REST endpoint (when UseProxy is false)
+ will be used.
+
 {:id="ImageBot.Size" .number} *Size*
-: Specifies the size of the generated image. Can be one of 256, 512, or 1024.
+: Specifies the size of the generated image (e.g., 256, 512, or 1024).
+ Note that modern models such as gpt-image-1 and dall-e-3 require at least 1024.
 
 {:id="ImageBot.Token" .text .wo} *Token*
-: The MIT Access token to use. MIT App Inventor will automatically fill this
- value in. You should not need to change it.
+: The MIT Access token to use when UseProxy is true. MIT App Inventor will automatically
+ fill this value in. You should not need to change it.
+
+{:id="ImageBot.UseProxy" .boolean} *UseProxy*
+: If true (default), requests are sent through the MIT ImageBot proxy server. If false, requests are sent directly to the configured Provider's REST API using your ApiKey and optional custom ServiceURL.
 
 ### Events  {#ImageBot-Events}
 
@@ -227,7 +250,7 @@ The ImageBot is a non-visible component that uses DALL-E 2 to create and edit im
 : The ImageCreated event will be run when the ImageBot successfully creates an image.
 
 {:id="ImageBot.ImageEdited"} ImageEdited(*fileName*{:.text})
-: The ImageCreated event will be run when the ImageBot successfully edits an image.
+: The ImageEdited event will be run when the ImageBot successfully edits an image.
 
 ### Methods  {#ImageBot-Methods}
 
